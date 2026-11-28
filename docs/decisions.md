@@ -5,6 +5,18 @@ Newest decisions first. Add an entry whenever a session decides something (date 
 
 ---
 
+## avflow-owned CI files are refreshed by `avflow init --update-ci` (Nov 28, 2026)
+
+A sandbox project set up before 2.6.1 kept a `.gitlab-ci.avflow.yml` without the `AVFLOW_STATUS_*` variables;
+`avflow-ready-for-test` failed after every merge and tickets stayed *In review*. `avflow update` does not touch project
+repositories, and `avflow init --force` also overwrites `CLAUDE.md`, so there was no safe way to refresh the CI files.
+- *Decision:* `.gitlab-ci.avflow.yml`, `ci/avflow_redmine_update.py`, `ci/avflow_risk_check.py` and `ci/avflow_risk.py`
+  are **avflow-owned**: `avflow init --update-ci` rewrites exactly these from the installed avflow and the team
+  settings. Staleness is a content comparison (the version stamp on the first line is ignored), so a release that does
+  not change them raises no warning. `avflow init` and `avflow risk check` warn (never fail) when they are stale.
+- *Consequence:* local edits to these files are overwritten — project-specific CI belongs in `.gitlab-ci.yml`. Updating
+  each project after a release remains a manual step for the PM (a merge request per project).
+
 ## A placeholder CI job so new projects get pipelines (Nov 20, 2026)
 
 **Found:** a project set up with `avflow init` and no build jobs of its own got **no pipeline** on its merge request,

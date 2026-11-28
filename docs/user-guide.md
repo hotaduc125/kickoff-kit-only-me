@@ -378,6 +378,12 @@ scripts `ci/avflow_risk_check.py` and `ci/avflow_risk.py`). Existing files are n
 
 **Keep at least one job of your own in `.gitlab-ci.yml`.** The avflow jobs all run in the `.pre` / `.post` stages, and GitLab creates **no pipeline** whose jobs are all there — the merge request would show no pipeline at all. A new `.gitlab-ci.yml` therefore starts with a placeholder job, `build-and-test`; replace it with the project's build and test jobs, keeping its rules (merge requests, and pushes to `develop`). `avflow init` and `avflow risk check` warn when the file has no such job.
 
+**Keep the avflow CI files current.** `avflow update` never changes project repositories, so after an update (or a
+change of the team's status names) run `avflow init --update-ci` in each project on a branch and merge the result. It
+rewrites only `.gitlab-ci.avflow.yml` and `ci/avflow_*.py`; do not edit those files by hand. `avflow init` and
+`avflow risk check` warn when they are out of date. An out-of-date `avflow-ready-for-test` job is the usual reason a
+ticket stays *In review* after its merge request is merged: the job's log in the `develop` pipeline says why.
+
 Then review `.avflow/project.toml` (areas, owners), run `avflow risk check` and `avflow risk sync`, fill in the TODOs in `CLAUDE.md` (build and test commands; test environments, languages and project skills), protect `main` and `develop` in GitLab (no direct push) and turn on *Pipelines must succeed* (Settings → Merge requests; `avflow init` cannot set it), check that the first merge request gets a pipeline, and set the CI/CD variables:
 
 | Variable | Value |
@@ -416,8 +422,9 @@ After the pilot, these numbers decide whether `gate = "fail"` becomes the defaul
 ### Moving a project from 2.x to 3.0
 
 1. Members: `avflow update` and a new Claude Code session (from 3.0.2 on, the first `avflow check` regenerates the subagents; with 3.0.0 or 3.0.1, run `avflow setup` once).
-2. In each project, on a feature branch: `avflow init` (adds `.avflow/project.toml`, the `avflow-risk-check` job and its
-   scripts; existing files are kept). Add the project's own areas, owners and checks; move the sensitive paths that
+2. In each project, on a feature branch: `avflow init` (adds `.avflow/project.toml`; existing files are kept), then
+   `avflow init --update-ci` (refreshes the avflow CI files: the `avflow-risk-check` job and its scripts, and the team's
+   status names, which projects set up before 2.6.1 lack). Add the project's own areas, owners and checks; move the sensitive paths that
    2.x listed in `CLAUDE.md` / `CODEOWNERS` into areas; fill in the *Test environments and languages* section of
    `CLAUDE.md` (copy it from the template if the project's `CLAUDE.md` is older); `avflow risk check`, `avflow risk sync`;
    merge.
@@ -458,6 +465,7 @@ Superpowers is kept; remove it in Claude Code with `/plugin uninstall superpower
 | `avflow config` | Shows the settings and which are yours (never the token); `--edit`, `--path`, `--reset` |
 | `avflow usage` | Context size per session, subagent calls with their models, daily totals for this machine |
 | `avflow init [--stack …]` | Adds the team's standard files and the risk profile to a project repository |
+| `avflow init --update-ci` | Refreshes only the avflow CI files of a project (`.gitlab-ci.avflow.yml`, `ci/avflow_*.py`) |
 | `avflow risk check` · `files` · `sync` · `suggest` | The project's risk profile: validate, try on files, regenerate CODEOWNERS and the CI copy, propose paths from gaps |
 | `avflow release-notes --from <tag>` | Release notes and acceptance checklist from the referenced tickets |
 | `avflow report --project <id>` | Weekly PM report (read-only) |
