@@ -6,7 +6,7 @@ Read this file first, then `docs/CONTEXT.md` (the project's domain glossary).
 
 - Tickets: **only** through the `avflow-tickets` MCP server (skill `avflow:tickets`). Notes are always private.
 - How every ticket runs and how to satisfy its required checks: `avflow:workflow`.
-- Customer tickets: `avflow:triage`. Field problems: `avflow:incident`. Releases: `avflow:release`.
+- Field problems: `avflow:incident`. Customer tickets, ticket writing and releases are the PM's work (PM-only skills in the `avflow-pm` plugin).
 - Domain terms: `avflow:glossary`. Hard-to-reverse decisions: `avflow:adr`.
 - Git guardrails block pushes to protected branches, force pushes, destructive commands and commits with secrets. If a command is blocked, tell the person; do not work around it.
 
@@ -18,7 +18,7 @@ Read this file first, then `docs/CONTEXT.md` (the project's domain glossary).
 
 ## Test environments and languages
 
-The team skills (`qa-agent`, `triage`, `incident`, `release`) read this section instead of guessing.
+The team skills (`qa-agent`, `incident`, and the PM's triage and release skills) read this section instead of guessing.
 
 <!-- TODO: every environment beyond the automated tests, what can only be verified there, and who runs it,
      e.g. "Staging: integration with the payment provider (anyone)" or "Test hardware: motion and safety checks (not the author)". -->

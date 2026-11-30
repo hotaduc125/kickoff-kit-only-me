@@ -61,7 +61,8 @@ It rests on a few beliefs:
 | --- | --- |
 | **One ticket flow** | Start → short plan → (confirm if risky) → implement tests first → MR with green pipeline → required checks → person reviews and merges |
 | **Coding workflow** | The team's choice of Superpowers *or* Matt Pocock's skills (never both), installed and kept in step |
-| **avflow team skills** | 10 skills for tickets, QA, triage, releases, incidents, docs — see section 3 |
+| **avflow team skills** | 7 skills for tickets, QA, incidents, docs — see section 3 |
+| **PM skills** (PMs only) | `release`, `triage`, `ticket-writer` in the `avflow-pm` plugin, from a private marketplace only PMs can read |
 | **Role subagents** | `avflow-planner` (read-only planning), `avflow-implementer` (tests first, small diffs), `avflow-reviewer` (independent review in a fresh context), each with the team's model |
 | **Slash commands** | `/avflow:next-ticket` (pick, start and plan my next ticket), `/avflow:check` |
 | **`handoff` skill** | Session handoff posted as a private note, so the next session — or the next person — continues cleanly |
@@ -113,12 +114,17 @@ You rarely call a skill by name: Claude Code picks it from what you ask. Knowing
 | `avflow:workflow` | A ticket has started and work begins, a required check must be satisfied, or you are unsure which design / planning / TDD / debugging / review skill to use | "Implement #1234 following the plan" |
 | `avflow:zoom-out` | Before changing code you do not know: legacy code, a big or unfamiliar module, the paths of a risk area, or after two fix attempts failed | "Zoom out on the export module before we plan" |
 | `avflow:qa-agent` | QA without a dedicated tester: test cases from acceptance criteria before coding; an independent review that tries to break the change; reproducing a bug into a private bug draft; release test items | "Design test cases for #1234" · "Review this MR independently" |
-| `avflow:triage` | A ticket from the customer (or anyone outside the team) must be understood and routed: defect, change request, question or maintenance; what is missing | "Triage customer ticket #987" |
-| `avflow:ticket-writer` | Turning a request, a bug reproduction or a planned task into a ticket an agent can do without questions (a person reviews it before Ready) | "Write a ticket for adding CSV export" |
 | `avflow:glossary` | A domain term is unclear, new or used with two meanings — keeps `docs/CONTEXT.md` sharp | "What do we mean by *settlement*? Add it to the glossary" |
 | `avflow:adr` | A decision is hard to reverse, would surprise a future reader and came from a real trade-off | "Record why we chose SQLite over files" |
-| `avflow:release` | Preparing a release candidate or production release: what is in it, release notes, the customer's acceptance checklist, pre-release checks, rollback plan | "Prepare release 1.8 from develop" |
 | `avflow:incident` | Software misbehaves in the customer's environment: severity, logs to collect, timeline, hypotheses from evidence, reproduction, fix with a regression test, blameless review | "The customer reports data loss after the update — start an incident" |
+
+**PM skills** — the `avflow-pm` plugin, installed only for accounts that can read the private PM marketplace:
+
+| Skill | Use it when… | Example request |
+| --- | --- | --- |
+| `avflow-pm:triage` | A ticket from the customer (or anyone outside the team) must be understood and routed: defect, change request, question or maintenance; what is missing | "Triage customer ticket #987" |
+| `avflow-pm:ticket-writer` | Turning a request, a bug reproduction or a planned task into a ticket an agent can do without questions (a person reviews it before Ready) | "Write a ticket for adding CSV export" |
+| `avflow-pm:release` | Preparing a release candidate or production release: what is in it, release notes, the customer's acceptance checklist, pre-release checks, rollback plan | "Prepare release 1.8 from develop" |
 
 Slash commands: **`/avflow:next-ticket`** at the start of a work session (picks your next ticket, starts it, posts the
 plan, and stops for your confirmation when the change is risky); **`/avflow:check`** when something seems off.

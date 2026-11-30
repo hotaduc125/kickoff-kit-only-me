@@ -10,6 +10,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 FILES = sorted([*(ROOT / "plugin/plugins/avflow/skills").glob("*/SKILL.md"),
+                *(ROOT / "plugin-pm/plugins/avflow-pm/skills").glob("*/SKILL.md"),
                 *(ROOT / "plugin/plugins/avflow/commands").glob("*.md"),
                 *(ROOT / "package/src/avflow/agents").glob("*.md"),
                 ROOT / "package/src/avflow/templates/CLAUDE.md"])
@@ -47,7 +48,7 @@ def test_no_project_words(path):
 
 # Everything avflow ships (code, templates, defaults, the team file, scripts, docs for members) names no project or
 # customer and carries no project concept such as Machine-side: avflow serves any project.
-SHIPPED = sorted(p for base in ("package/src/avflow", "plugin", "team", "scripts", "examples/avflow-sandbox")
+SHIPPED = sorted(p for base in ("package/src/avflow", "plugin", "plugin-pm", "team", "scripts", "examples/avflow-sandbox")
                  for p in (ROOT / base).rglob("*")
                  if p.is_file() and p.suffix in (".py", ".md", ".toml", ".yml", ".json", ".sh", ".ps1", "")
                  and not any(part.startswith(".") and part != ".claude" for part in p.relative_to(ROOT).parts)

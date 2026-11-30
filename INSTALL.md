@@ -25,6 +25,8 @@ You need: **git**, **Claude Code**, the **GitHub CLI** (`brew install gh` / `win
 
 If the marketplace check fails: ask the PM for read access, then sign in to the git host (GitHub: `gh auth login` and `gh auth setup-git`) and run `avflow setup` again.
 
+PMs also get the **avflow-pm plugin** (`release`, `triage`, `ticket-writer`) when their GitHub account can read the private PM marketplace; for everyone else `avflow check` shows *PM skills (avflow-pm): not installed*, which is expected. After being given access, run `avflow setup --apply`.
+
 ## Updating
 When the PM announces a new release, run:
 
@@ -32,7 +34,7 @@ When the PM announces a new release, run:
 avflow update
 ```
 
-It downloads the latest release, installs it, updates the Claude Code plugin and runs `avflow check`. The first check after an update applies the new team settings (permissions, role subagents, hooks) without questions and without touching your token; then **start a new Claude Code session**. `avflow update --check` only tells you whether an update is available; `avflow setup --apply` applies the team settings again by hand.
+It downloads the latest release, installs it, updates the Claude Code plugin and runs `avflow check`. The first check after an update applies the new team settings (permissions, role subagents, hooks, and the PM plugin for PMs) without questions and without touching your token; then **start a new Claude Code session**. `avflow update --check` only tells you whether an update is available; `avflow setup --apply` applies the team settings again by hand.
 
 **Updating from 3.0.x to 3.0.2 or later:** `avflow update`, then a new Claude Code session — nothing else.
 

@@ -41,7 +41,8 @@ The functional tests (tickets, risk areas, CI) are in `docs/test-plan.md` and ar
 | 2.2 | Check again | `avflow check` | all ✅, symbols display correctly (no `?` or crash) |
 | 2.3 | Configuration | `avflow config` | `[tickets]`, `[repo]`, `[workflow]`, `[models]`, `[monitor]`, `[guards]`; *"Token stored in the OS keyring … : yes"*; **no** token value |
 | 2.4 | MCP list | `claude mcp list` | `avflow-tickets` connected |
-| 2.5 | Plugin list | `claude plugin list` | avflow and superpowers |
+| 2.5 | Plugin list | `claude plugin list` | avflow and superpowers; **avflow-pm** too only if this GitHub account can read the PM marketplace |
+| 2.5b | PM skills line (3.1.0+) | `avflow check` | member account: ➖ `PM skills (avflow-pm): not installed` (not ❌); PM account: ✅ `avflow-pm plugin integrity: v<version> unchanged` |
 | 2.6 | Role subagents | `dir $env:USERPROFILE\.claude\agents` | `avflow-planner.md`, `avflow-implementer.md`, `avflow-reviewer.md` |
 | 2.7 | Context monitor | after a short Claude Code session: `avflow usage` | the session listed with its peak context and model; subagent calls listed if any ran; a *Per day on this machine* line for today |
 | 2.9 | Session guard command | `Get-Command avflow-session-guard` | found under `%USERPROFILE%\.local\bin`; `settings.json` hooks call it with the full `.exe` path |
@@ -110,6 +111,7 @@ The functional tests (tickets, risk areas, CI) are in `docs/test-plan.md` and ar
 | 7.1 | Reset | `powershell -ExecutionPolicy Bypass -File .\reset-avflow.ps1` | `✅ Clean — ready for a first install.` |
 | 7.2 | Credential Manager | open it again | no `avflow` entry |
 | 7.3 | Agents | `dir $env:USERPROFILE\.claude\agents` | no `avflow-*.md` |
+| 7.3a | Plugins | `claude plugin list` | no avflow, no avflow-pm |
 | 7.3b | Settings | open `%USERPROFILE%\.claude\settings.json` | no `avflow-` hooks, no avflow `deny` rules; your own entries kept |
 | 7.4 | Reinstall | repeat section 1 | works as the first time |
 

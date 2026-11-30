@@ -10,7 +10,8 @@ avflow sets up the team's AI coding workflow with one command and keeps it in st
 After installing, your machine has:
 
 - **The `avflow-tickets` MCP server**: 11 tools for the agent to work with Redmine tickets, with the team rules built into the code (notes are always private; the agent may only start a ticket and submit it for review).
-- **The avflow plugin**: the team skills — `tickets`, `workflow`, `qa-agent`, `ticket-writer`, `zoom-out`, `triage`, `incident`, `release`, `glossary`, `adr` — and two shortcuts, `/avflow:next-ticket` and `/avflow:check`.
+- **The avflow plugin**: the team skills — `tickets`, `workflow`, `qa-agent`, `zoom-out`, `incident`, `glossary`, `adr` — and two shortcuts, `/avflow:next-ticket` and `/avflow:check`.
+- **PMs only — the avflow-pm plugin**: `release`, `triage` and `ticket-writer`. It comes from a private marketplace that only PMs can read on GitHub; setup installs it when your account can read it and removes it when it cannot (see [PM skills](#pm-skills)).
 - **The coding workflow** of the team: Superpowers, or a curated set of Matt Pocock's skills. One or the other, never both.
 - **Three role subagents** — planner, implementer, reviewer — each on the model chosen for that kind of work.
 - **Git guardrails**: dangerous git commands, commits that contain secrets, and reading stored tokens are blocked before the agent can run them — also when hidden inside `bash -c`, `python -c` or an alias.
@@ -186,7 +187,7 @@ change in a merge request applies only after it is merged.
 
 ## Writing tickets avflow can work with
 
-The agent cannot ask questions the way a person does, so a ticket must hold everything it needs. Write team tickets in the team structure — Context, Scope (in and **out**), Acceptance criteria, Constraints, Technical notes, Test approach, Dependencies, Size and mode (estimate, risk area, hotspot) — or ask the agent to draft one: *"Use the ticket-writer skill to draft a ticket for: …"*. The agent only drafts; you create or edit the ticket and move it to Ready.
+The agent cannot ask questions the way a person does, so a ticket must hold everything it needs. Write team tickets in the team structure — Context, Scope (in and **out**), Acceptance criteria, Constraints, Technical notes, Test approach, Dependencies, Size and mode (estimate, risk area, hotspot) — or, as a PM, ask the agent to draft one: *"Use the ticket-writer skill to draft a ticket for: …"* (a PM skill). The agent only drafts; you create or edit the ticket and move it to Ready.
 
 **Keep the last line machine-readable**, because avflow reads it when Redmine has no custom fields:
 
@@ -202,7 +203,7 @@ For a **hard** dependency (the work cannot start), add the Redmine relation **Bl
 
 ## Tickets from customers
 
-Customers write short tickets that mix defects, questions and new requests. The agent never works on them directly: it turns them into a **work ticket** that a person approves.
+Customers write short tickets that mix defects, questions and new requests. The agent never works on them directly: it turns them into a **work ticket** that a person approves. This is PM work: `triage` and `ticket-writer` are PM skills.
 
 1. Ask: *"Triage ticket #<id>. Then use the ticket-writer skill to draft the work ticket for it."*
 2. The agent classifies the ticket (`triage`) — **defect** with severity S1–S3, **change request**, **question** or **maintenance** — checks the code, tries to reproduce, and posts its recommendation as a private note. It waits for you.
@@ -226,7 +227,7 @@ These commands are the same on macOS and Windows.
 | Update (also brings new team settings) | `avflow update` | When the PM announces a new release |
 | Switch workflow for yourself (Superpowers ↔ Matt Pocock) | `avflow setup --advanced`, choose the other workflow | Only when the PM agrees |
 
-**`avflow update`** downloads the new release from GitHub, installs it, updates the Claude Code plugin, and runs `check`. The first `check` after an update **applies the team settings** of the new release — permissions, role subagents, hooks — without questions and without touching your token. Then **start a new Claude Code session** to load the new skills, subagents and hooks. To apply the settings again by hand: `avflow setup --apply`.
+**`avflow update`** downloads the new release from GitHub, installs it, updates the Claude Code plugin, and runs `check`. The first `check` after an update **applies the team settings** of the new release — permissions, role subagents, hooks, and the PM plugin for PMs — without questions and without touching your token. Then **start a new Claude Code session** to load the new skills, subagents and hooks. To apply the settings again by hand: `avflow setup --apply`.
 
 **When the workflow changes** — for the team in a new release, or for you with `--advanced` — setup removes the old one before installing the new one; your token, the MCP server and the team skills stay as they are. Never install both: `check` reports an error if it finds both.
 
@@ -315,7 +316,7 @@ To use less: one ticket per session (`/clear` between tickets), let the subagent
 
 ## Skills reference
 
-The agent picks a skill by itself when the situation matches; you can also ask for one by name (for example *"use the triage skill on #512"*). Team skills are installed for everyone, whichever coding workflow is used.
+The agent picks a skill by itself when the situation matches; you can also ask for one by name (for example *"use the zoom-out skill on the report module"*). Team skills are installed for everyone, whichever coding workflow is used; PM skills only for PMs.
 
 **Team skills (avflow plugin)**
 
@@ -324,13 +325,28 @@ The agent picks a skill by itself when the situation matches; you can also ask f
 | `tickets` | The ticket workflow through the `avflow-tickets` tools: find ready tickets, read them, private notes, start, wait for a green pipeline, submit for review, bug drafts, handoff | Every ticket, from `/avflow:next-ticket` to the handoff |
 | `workflow` | The one ticket flow, how to satisfy each required check, which subagent does each step, and which skill meets each requirement with Superpowers or Matt Pocock's skills | Once a ticket is started, and whenever the agent is unsure which skill to use |
 | `qa-agent` | QA without a dedicated tester: test cases from the acceptance criteria before coding, break-it review, bug reproduction, release checklist, and the two-stage review for `independent-review` (handed to the reviewer subagent) | Before coding, at review, and when a bug is reported |
-| `ticket-writer` | Drafts a ticket in the team structure, with TODOs where it cannot know and the machine-readable *Size and mode* line (estimate, risk area, hotspot) | Writing a new ticket, or turning a customer ticket into a work ticket |
-| `triage` | Classifies a customer ticket (defect S1–S3, change request, question, maintenance), checks the code, tries to reproduce, lists what is missing — never answers the customer | A ticket arrives from the customer |
 | `incident` | Field incidents: severity, the exact evidence to request (collected once), timeline, evidence-based hypotheses, reproduction, fix with a regression test, blameless review | Software misbehaves at a customer site |
-| `release` | Release notes from the merged tickets (with `avflow release-notes`), the customer engineer's acceptance checklist, pre-release checks, rollback | Preparing a release candidate or a production release |
 | `zoom-out` | Maps the code before changing it — entry points, callers, data, threads, tests, risks — without editing anything | Legacy or unfamiliar code, the paths of a risk area, after two failed fix attempts |
 | `glossary` | Keeps `docs/CONTEXT.md` sharp: one term per concept, conflicts resolved, terms to avoid | A domain term is new, unclear or used with two meanings |
 | `adr` | Records a decision in `docs/adr/` when it is hard to reverse, surprising without context, and a real trade-off | An architectural or scope decision is made |
+
+<a id="pm-skills"></a>**PM skills (avflow-pm plugin — PMs only)**
+
+| Skill | What it does | Used when |
+| --- | --- | --- |
+| `ticket-writer` | Drafts a ticket in the team structure, with TODOs where it cannot know and the machine-readable *Size and mode* line (estimate, risk area, hotspot) | Writing a new ticket, or turning a customer ticket into a work ticket |
+| `triage` | Classifies a customer ticket (defect S1–S3, change request, question, maintenance), checks the code, tries to reproduce, lists what is missing — never answers the customer | A ticket arrives from the customer |
+| `release` | Release notes from the merged tickets (with `avflow release-notes`), the customer engineer's acceptance checklist, pre-release checks, rollback | Preparing a release candidate or a production release |
+
+Who gets them is decided on GitHub, not in avflow: the plugin lives in the private repository named by `pm_marketplace`
+in the team settings, and only PMs get read access to it. `avflow setup`, `avflow setup --apply` and the first
+`avflow check` after an update install the plugin when your account can read that repository, and remove it when it no
+longer can (when neither marketplace can be reached, nothing is changed). To make someone a PM, give their GitHub
+account read access to the PM repository; they then run `avflow setup --apply`. Members see one line in `avflow check`:
+*PM skills (avflow-pm): not installed*.
+
+The PM skills decide what is in a ticket and in a release; they do not give extra rights in Redmine or GitLab. What an
+account may do there is still set by its own role.
 
 **Role subagents (generated by `avflow setup` and after each update, model per role)**
 
