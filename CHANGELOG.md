@@ -3,6 +3,29 @@
 What changed in each avflow release, newest first. Why things changed is in `docs/decisions.md`; releases before
 3.0.0 are described there by version.
 
+## 3.0.5 — Nov 28, 2026
+
+Hotfix. Upgrading: `avflow update`, then in each project repository run `avflow init --update-ci` on a branch and merge
+the result (`avflow update` does not change files in project repositories).
+
+### Fixed
+
+- **Tickets stayed *In review* after a merge** in projects set up with an older avflow: their `.gitlab-ci.avflow.yml`
+  had no `AVFLOW_STATUS_*` variables (added in 2.6.1), so `avflow-ready-for-test` looked for the generic status
+  "Ready for test", did not find it and failed in the `develop` pipeline.
+
+### Added
+
+- **`avflow init --update-ci`** rewrites only the avflow CI files — `.gitlab-ci.avflow.yml` and `ci/avflow_*.py` — from
+  this avflow and the team's status and field names. `CLAUDE.md`, the risk profile, CODEOWNERS and the project's own
+  `.gitlab-ci.yml` are not touched. It also replaces the hand edit that 3.0.3 asked for.
+- **Out-of-date CI files are reported:** `avflow init` (without `--force`) and `avflow risk check` warn when a
+  project's avflow CI files are missing or differ from this avflow, even in a project without a risk profile.
+  `.gitlab-ci.avflow.yml` now starts with the avflow version that wrote it.
+- **`avflow-ready-for-test` explains a missing status:** it lists the statuses Redmine has, says when the CI file has
+  no `AVFLOW_STATUS_*` variables, and points to `avflow init --update-ci`. A wrong *In review* name now fails the job
+  too, instead of leaving every ticket unchanged.
+
 ## 3.0.4 — Nov 21, 2026
 
 Hotfix. Upgrading: `avflow update`.

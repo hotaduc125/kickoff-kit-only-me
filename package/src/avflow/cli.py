@@ -563,11 +563,19 @@ def open_in_editor(path, runner=None) -> int:
 def cmd_init(args) -> int:
     from pathlib import Path
 
-    from .init_repo import init_repo
+    from .init_repo import init_repo, update_ci
     try:
         cfg = Config.load()
     except SystemExit:
         cfg = Config.team()
+    if args.update_ci:
+        r = update_ci(Path(args.path), cfg)
+        for f in r["updated"]:
+            ok(f"updated {f}")
+        for f in r["unchanged"]:
+            print(f"  ➖ already current {f}")
+        print("  Only the avflow CI files were touched. " + ("Commit them in a merge request." if r["updated"] else "Nothing to commit."))
+        return 0
     stacks = [x.strip() for x in args.stack.split(",") if x.strip()] if args.stack else None
     try:
         r = init_repo(Path(args.path), args.project, args.force, cfg, stacks)
@@ -607,6 +615,7 @@ def cmd_risk_check(args) -> int:
 
     from . import risk
     root = _risk_root(args.path)
+    _ci_files_warning(root)
     p = risk.load(root)
     if p is None:
         bad(f"No {risk.PROFILE.as_posix()} in {root} — `avflow init` adds one with examples.")
@@ -638,6 +647,17 @@ def cmd_risk_check(args) -> int:
 def _codeowners_file(root):
     from . import risk
     return next((root / f for f in risk.CODEOWNERS_FILES if (root / f).exists()), root / "CODEOWNERS")
+
+
+def _ci_files_warning(root) -> None:
+    from .init_repo import UPDATE_CI_HINT, stale_ci_files
+    try:
+        cfg = Config.load()
+    except SystemExit:
+        cfg = Config.team()
+    stale = stale_ci_files(root, cfg)
+    if stale:
+        print(f"  ⚠️  avflow CI files out of date with this avflow ({', '.join(stale)}) — {UPDATE_CI_HINT}.")
 
 
 def _risk_generated_warnings(root, p) -> None:
@@ -900,6 +920,8 @@ def main(argv=None) -> int:
     it.add_argument("--path", default=".", help="repository folder (default: current folder)")
     it.add_argument("--project", help="project name used in the templates (default: folder name)")
     it.add_argument("--force", action="store_true", help="overwrite existing files")
+    it.add_argument("--update-ci", action="store_true",
+                    help="only refresh the avflow CI files (.gitlab-ci.avflow.yml, ci/avflow_*.py) from this avflow and the team settings")
     it.add_argument("--stack", help="stack presets, comma separated (dotnet, node, python, java, go); default: detected")
     it.set_defaults(fn=cmd_init)
     rn = sub.add_parser("release-notes", help="release notes from the tickets referenced in a commit range")

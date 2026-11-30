@@ -40,9 +40,16 @@ def main() -> int:
     if not ids:
         print("No 'Refs #id' in the merged commits.")
         return 0
-    statuses = {s["name"].lower(): s["id"] for s in call(url, key, "GET", "/issue_statuses.json")["issue_statuses"]}
-    if to not in statuses:
-        print(f"Status '{to_name}' not found in Redmine.")
+    listed = call(url, key, "GET", "/issue_statuses.json")["issue_statuses"]
+    statuses = {s["name"].lower(): s["id"] for s in listed}
+    missing = [n for n in (frm_name, to_name) if n.lower() not in statuses]
+    if missing:
+        print(f"Status {', '.join(repr(n) for n in missing)} not found in Redmine. "
+              f"Redmine has: {', '.join(s['name'] for s in listed)}.")
+        if "AVFLOW_STATUS_READY_FOR_TEST" not in os.environ:
+            print("This CI file has no AVFLOW_STATUS_* variables (written by an avflow older than 2.6.1).")
+        print("Run `avflow init --update-ci` in the project repository (it writes the team's status names into "
+              ".gitlab-ci.avflow.yml) and merge the result; then move the tickets of this merge by hand.")
         return 1
     link = f"{os.environ.get('CI_PROJECT_URL', '')}/-/commit/{sha} · pipeline {os.environ.get('CI_PIPELINE_URL', '')}"
     for i in ids:
