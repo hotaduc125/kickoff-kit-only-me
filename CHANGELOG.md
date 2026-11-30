@@ -3,6 +3,31 @@
 What changed in each avflow release, newest first. Why things changed is in `docs/decisions.md`; releases before
 3.0.0 are described there by version.
 
+## 3.1.0 — unreleased
+
+PM-only skills. Upgrading: `avflow update` (the PM releases with `--pm-publish-to`, see below). Nothing to do in project
+repositories; a project `CLAUDE.md` written by an older `avflow init` still names `avflow:triage` and
+`avflow:release` — harmless (members' agents simply do not find them), edit the line by hand if you like.
+
+### Changed
+
+- **`release`, `triage` and `ticket-writer` are PM skills now.** They moved from the `avflow` plugin to a new plugin,
+  **`avflow-pm`**, published to a private marketplace that only PMs can read on GitHub (`pm_marketplace` in the team
+  settings). Members lose the three skills with this update; the other seven skills and both commands are unchanged.
+- The `workflow` and `incident` skills and the `CLAUDE.md` template no longer send the agent to the moved skills.
+
+### Added
+
+- **The PM plugin follows GitHub access.** `avflow setup`, `avflow setup --apply` and the first `avflow check` after an
+  update install (and update) `avflow-pm` when the account can read the PM marketplace, and remove it when it cannot.
+  When neither marketplace can be reached, nothing is removed.
+- `avflow check` verifies the PM plugin's files against the release, like the `avflow` plugin; members see one ➖ line,
+  *PM skills (avflow-pm): not installed*.
+- `avflow config` shows `pm_marketplace`; `avflow uninstall` and the reset scripts also remove `avflow-pm`.
+- `release.py --pm-publish-to <clone of the PM marketplace>` syncs, commits and tags the PM plugin (pushed with
+  `--push`; no GitHub Release there). It is required whenever the team settings set `pm_marketplace`, and the PM
+  plugin's version must match the other two.
+
 ## 3.0.5 — Nov 28, 2026
 
 Hotfix. Upgrading: `avflow update`, then in each project repository run `avflow init --update-ci` on a branch and merge

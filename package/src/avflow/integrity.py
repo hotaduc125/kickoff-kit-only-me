@@ -7,6 +7,8 @@ from importlib import resources
 from pathlib import Path
 
 PLUGIN_NAME = "avflow"
+PM_PLUGIN_NAME = "avflow-pm"        # PM-only skills, from a private marketplace
+MANIFESTS = {PLUGIN_NAME: "plugin_manifest.json", PM_PLUGIN_NAME: "pm_plugin_manifest.json"}
 SKIP = {".git", "__pycache__", ".DS_Store"}
 KEEP_HIDDEN = {".claude-plugin"}   # the only hidden folder that belongs to the release
 ORPHAN_MARKER = ".orphaned_at"     # Claude Code marks old version folders with it
@@ -33,9 +35,9 @@ def compute_manifest(plugin_dir: Path, version: str) -> dict:
     return {"version": version, "files": {p.relative_to(plugin_dir).as_posix(): sha256(p) for p in _files(plugin_dir)}}
 
 
-def shipped_manifest() -> dict:
+def shipped_manifest(name: str = PLUGIN_NAME) -> dict:
     try:
-        return json.loads(resources.files("avflow").joinpath("data/plugin_manifest.json").read_text(encoding="utf-8"))
+        return json.loads(resources.files("avflow").joinpath(f"data/{MANIFESTS[name]}").read_text(encoding="utf-8"))
     except (FileNotFoundError, ValueError):
         return {"version": "dev", "files": {}}
 
@@ -54,15 +56,15 @@ def is_orphaned(plugin_dir: Path) -> bool:
     return (plugin_dir / ORPHAN_MARKER).exists() or (plugin_dir.parent / ORPHAN_MARKER).exists()
 
 
-def find_installed(claude_home: Path) -> list[Path]:
-    """Every installed copy of the avflow plugin (marketplace clone and/or plugin cache)."""
+def find_installed(claude_home: Path, name: str = PLUGIN_NAME) -> list[Path]:
+    """Every installed copy of the plugin `name` (marketplace clone and/or plugin cache)."""
     out = []
     base = claude_home / "plugins"
     if not base.exists():
         return out
     for pj in base.rglob(".claude-plugin/plugin.json"):
         try:
-            if json.loads(pj.read_text(encoding="utf-8")).get("name") == PLUGIN_NAME:
+            if json.loads(pj.read_text(encoding="utf-8")).get("name") == name:
                 out.append(pj.parent.parent)
         except (OSError, ValueError):
             continue

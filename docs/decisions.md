@@ -5,6 +5,26 @@ Newest decisions first. Add an entry whenever a session decides something (date 
 
 ---
 
+## PM-only skills in a private plugin, gated by GitHub access (Nov 30, 2026)
+
+The PM wants some skills used only by PMs. Redmine (memberships), GitLab (`access_level`), GitHub (collaborator
+permission) and Jira (`mypermissions`) can all tell avflow an account's role — but a skill is a Markdown file on the
+member's machine, so a role check in avflow could only hide it, never keep it from someone who installs or copies it.
+- *Decision:* `release`, `triage` and `ticket-writer` move to a second plugin, **`avflow-pm`**, in a **private
+  marketplace** (`alvin-enc/avflow-pm-marketplace`, `pm_marketplace` in the team settings). **Read access on GitHub is
+  the gate**: avflow has no role logic. `ticket-writer` is PM-only too — only the PM writes tickets. `incident` and
+  `adr` stay shared (developers need them on call and while working a ticket).
+- *How it follows access:* the step runs in `apply_settings` (setup, `setup --apply`, the first `check` after an update
+  — so a PM updating from 3.0.x gets the plugin through the *new* version's check). It installs and updates the plugin
+  when the account can read the PM marketplace and removes it when it cannot — but only when the public marketplace is
+  readable, so a lost network never removes a PM's skills.
+- *What it does not cover:* the PM work in the `avflow` command (`report`, `release-notes`, `risk suggest` / `sync`,
+  `init`) stays available to members; their own Redmine and GitLab roles limit what it can do. The PM skills give no
+  extra rights in Redmine or GitLab either.
+- *Consequences:* a release with `pm_marketplace` set needs `release.py --pm-publish-to` (enforced), and the PM plugin's
+  version is a fourth version to keep in step. Making someone a PM = read access to the PM repository, then
+  `avflow setup --apply`. The PM plugin's checksums ship in the wheel members get — paths and hashes only.
+
 ## avflow-owned CI files are refreshed by `avflow init --update-ci` (Nov 28, 2026)
 
 A sandbox project set up before 2.6.1 kept a `.gitlab-ci.avflow.yml` without the `AVFLOW_STATUS_*` variables;

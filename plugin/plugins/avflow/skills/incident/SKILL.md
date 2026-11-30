@@ -53,7 +53,7 @@ Reproduce in a test environment as close to the customer's as possible. Use the 
 
 - Work ticket with the risk area of the code it touches (or *Other high risk*), so the fix gets that area's checks.
 - A **regression test** that fails before the fix and passes after it.
-- Release through the normal flow (`release` skill), with the incident named in the release notes.
+- Release through the normal flow (the PM prepares the release), with the incident named in the release notes.
 
 ## 7. Blameless review (within 5 working days)
 

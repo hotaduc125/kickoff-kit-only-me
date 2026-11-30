@@ -31,9 +31,11 @@ foreach ($t in "avflow", "kickoff-kit", "htkm-kit", "redmine-agent-mcp") { Quiet
 
 Step "Claude Code plugins and marketplaces"
 Quiet { claude plugin uninstall avflow@avflow }
+Quiet { claude plugin uninstall avflow-pm@avflow-pm }
 Quiet { claude plugin uninstall kickoff-kit@kickoff-kit }
 Quiet { claude plugin uninstall htkm-kit@htkm-kit }
 Quiet { claude plugin marketplace remove avflow }
+Quiet { claude plugin marketplace remove avflow-pm }
 Quiet { claude plugin marketplace remove kickoff-kit }
 Quiet { claude plugin marketplace remove htkm-kit }
 if (-not $KeepSuperpowers) {
@@ -52,6 +54,7 @@ $paths = @(
   "$C\skills\codebase-design", "$C\skills\improve-codebase-architecture", "$C\skills\pr", "$C\skills\retro",
   "$H\.avflow", "$H\.kickoff-kit", "$H\.htkm-kit", "$H\.redmine-agent-mcp",
   "$C\plugins\cache\avflow", "$C\plugins\marketplaces\avflow",
+  "$C\plugins\cache\avflow-pm", "$C\plugins\marketplaces\avflow-pm",
   "$C\plugins\cache\kickoff-kit", "$C\plugins\marketplaces\kickoff-kit",
   "$C\plugins\cache\htkm-kit", "$C\plugins\marketplaces\htkm-kit"
 )

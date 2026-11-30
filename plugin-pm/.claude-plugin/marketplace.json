@@ -1,0 +1,12 @@
+{
+  "name": "avflow-pm",
+  "owner": { "name": "Enclave" },
+  "description": "avflow skills for project managers only (private marketplace)",
+  "plugins": [
+    {
+      "name": "avflow-pm",
+      "source": "./plugins/avflow-pm",
+      "description": "PM skills: release, triage of customer tickets, ticket writing."
+    }
+  ]
+}

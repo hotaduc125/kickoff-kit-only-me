@@ -299,25 +299,40 @@ def apply_settings(cfg) -> int:
     g = cfg.guards
     steps = [
         ("Permissions: read tools allowed, write tools ask first, credential reads denied", st.merge_permissions),
-        (None, lambda: ok("Role subagents: " + ", ".join(st.install_agents(cfg.models)))),
+        (None, lambda: ok("Role subagents: " + ", ".join(st.install_agents(cfg.models))), "Role subagents"),
         ("Context monitor " + (f"enabled (warn {cfg.monitor.warn_tokens // 1000}k, limit {cfg.monitor.critical_tokens // 1000}k)"
                                if cfg.monitor.enabled else "disabled"), lambda: st.set_monitor(cfg.monitor.enabled)),
         ("Git guardrails " + ("enabled" if cfg.workflow.git_guardrails else "disabled"),
          lambda: st.set_git_guard(cfg.workflow.git_guardrails)),
         ("Session guards " + (f"enabled ({_guards_label(g)})" if _guards_label(g) else "disabled"),
          lambda: st.set_session_guard(bool(_guards_label(g)))),
+        (None, lambda: apply_pm_plugin(cfg), "avflow-pm plugin"),
     ]
     failed = 0
-    for label, step in steps:
+    for label, step, *name in steps:
         try:
             step()
             if label:
                 ok(label)
         except (SystemExit, OSError) as e:
-            bad(f"{(label or 'Role subagents').split(' (')[0]}: {e}")
+            bad(f"{(label or name[0]).split(' (')[0]}: {e}")
             failed += 1
     st.record_applied(HOME, __version__)
     return failed
+
+
+def apply_pm_plugin(cfg) -> None:
+    """PM-only skills: installed (and updated) for whoever can read the private PM marketplace, removed otherwise."""
+    status, detail = st.sync_pm_plugin(cfg.pm_marketplace, cfg.marketplace, update=True)
+    if status == "installed":
+        ok("avflow-pm plugin (PM skills)")
+    elif status == "no-access":
+        print("  ➖ PM skills: not installed (only for accounts with access to the PM marketplace)")
+    elif status == "offline":
+        print("  ➖ PM skills: cannot reach the marketplaces — left as they are; run `avflow setup --apply` later")
+    elif status == "failed":
+        raise SystemExit(f"{detail} — in Claude Code run: /plugin marketplace add {cfg.pm_marketplace}"
+                         f"  then  /plugin install {st.PM_PLUGIN}")
 
 
 def apply_if_new(cfg) -> bool:
@@ -378,6 +393,7 @@ def cmd_doctor(_args) -> int:
         (ok if good else bad)("Access to the avflow marketplace")
         failed += 0 if good else 1
     failed += check_integrity()
+    failed += check_pm_plugin(cfg)
     repo = st.github_repo_from_url(cfg.marketplace)
     if repo and st.which("gh"):
         from . import __version__ as current
@@ -421,12 +437,23 @@ def cmd_doctor(_args) -> int:
     return 0 if not failed else 1
 
 
-def check_integrity() -> int:
-    man = integrity.shipped_manifest()
+def check_pm_plugin(cfg) -> int:
+    """The PM plugin is checked only where it is installed; members see one neutral line."""
+    if integrity.find_installed(st.CLAUDE_HOME, integrity.PM_PLUGIN_NAME):
+        return check_integrity(integrity.PM_PLUGIN_NAME)
+    if cfg.pm_marketplace:
+        print("  ➖ PM skills (avflow-pm): not installed — only for accounts with access to the PM marketplace")
+    return 0
+
+
+def check_integrity(name: str = integrity.PLUGIN_NAME) -> int:
+    label = "Plugin integrity" if name == integrity.PLUGIN_NAME else f"{name} plugin integrity"
+    plugin = f"{name}@{name}"
+    man = integrity.shipped_manifest() if name == integrity.PLUGIN_NAME else integrity.shipped_manifest(name)
     if not man.get("files"):
-        print("  ➖ Plugin integrity: skipped (development build)")
+        print(f"  ➖ {label}: skipped (development build)")
         return 0
-    dirs = integrity.find_installed(st.CLAUDE_HOME)
+    dirs = integrity.find_installed(st.CLAUDE_HOME, name)
     current = [d for d in dirs if integrity.installed_version(d) == man["version"] and not integrity.is_orphaned(d)]
     stale = [d for d in dirs if d not in current]
     newer = sorted({v for d in stale if (v := integrity.installed_version(d)) and st.parse_version(v) > st.parse_version(man["version"])},
@@ -437,26 +464,26 @@ def check_integrity() -> int:
             print(f"  ➖ Old cached version v{v} ignored ({d}) — Claude Code cleans it up")
     if not current:
         if newer:
-            bad(f"Plugin integrity: the plugin is v{newer[-1]} but this avflow command is v{man['version']}")
+            bad(f"{label}: the plugin is v{newer[-1]} but this avflow command is v{man['version']}")
             print("       Update the command (not the plugin): avflow update"
                   "  — or, from a release file: uv tool install --force ./avflow-<version>-py3-none-any.whl")
         else:
-            bad(f"Plugin integrity: avflow plugin v{man['version']} not installed")
-            print("       Update the plugin: /plugin update (or /plugin uninstall avflow@avflow, then /plugin install avflow@avflow)")
+            bad(f"{label}: {name} plugin v{man['version']} not installed")
+            print(f"       Update the plugin: /plugin update (or /plugin uninstall {plugin}, then /plugin install {plugin})")
         return 1
     failures = 0
     for d in current:
         r = integrity.verify(d, man)
         changed = r["modified"] + r["missing"] + r["extra"]
         if not changed:
-            ok(f"Plugin integrity: v{man['version']} unchanged ({d})")
+            ok(f"{label}: v{man['version']} unchanged ({d})")
             continue
         failures += 1
-        bad(f"Plugin integrity: {len(changed)} file(s) differ from release v{man['version']} ({d})")
+        bad(f"{label}: {len(changed)} file(s) differ from release v{man['version']} ({d})")
         for k, label in (("modified", "modified"), ("missing", "missing"), ("extra", "not in release")):
             for f in r[k]:
                 print(f"       {label}: {f}")
-        print("       Reinstall the plugin: /plugin uninstall avflow@avflow, then /plugin install avflow@avflow")
+        print(f"       Reinstall the plugin: /plugin uninstall {plugin}, then /plugin install {plugin}")
     return failures
 
 
@@ -525,7 +552,8 @@ def cmd_config(args) -> int:
     src = sources(CONFIG_FILE)
     print(f"avflow configuration — team settings from release {team_version() or 'dev'}, personal overrides in {CONFIG_FILE}\n")
     d = cfg.to_dict()
-    print(f"marketplace = {d['marketplace']}  ({src['marketplace']})")
+    for k in Config.TOP:
+        print(f"{k} = {d[k]}  ({src[k]})")
     for sec in Config.SECTIONS:
         print(f"\n[{sec}]")
         for k, v in d[sec].items():
@@ -868,6 +896,8 @@ def cmd_uninstall(_args) -> int:
     st.run(["claude", "mcp", "remove", st.MCP_NAME, "--scope", "user"])
     ok("MCP server avflow-tickets removed")
     st.run(["claude", "plugin", "uninstall", st.AVFLOW_PLUGIN])
+    st.run(["claude", "plugin", "uninstall", st.PM_PLUGIN])
+    st.run(["claude", "plugin", "marketplace", "remove", st.PM_MARKETPLACE_NAME])
     removed = st.remove_skills(st.recorded_skills(HOME) or list(st.POCOCK_SKILLS))
     if removed:
         ok("Matt Pocock skills removed: " + ", ".join(removed))

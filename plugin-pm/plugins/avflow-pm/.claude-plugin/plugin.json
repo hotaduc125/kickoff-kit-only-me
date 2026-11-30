@@ -1,0 +1,6 @@
+{
+  "name": "avflow-pm",
+  "version": "3.1.0",
+  "description": "avflow skills for project managers: prepare a release, triage customer tickets, write tickets for the team. Installed by `avflow setup` only for accounts that can read the PM marketplace.",
+  "author": { "name": "Enclave" }
+}
