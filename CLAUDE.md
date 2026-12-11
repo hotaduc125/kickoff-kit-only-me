@@ -22,9 +22,10 @@ The repository owner is the PM (Alvin). Members install releases; they never see
 | `package/src/avflow/tickets/` | MCP server `avflow-tickets`: `core.py` (the rules), `adapters/redmine.py` (Redmine REST), `repo.py` (git / glab: profile, changed files, MR notes), `server.py`, `audit.py` |
 | `package/src/avflow/agents/` | Role subagent templates (`{model}` placeholder), generated into `~/.claude/agents/` by setup |
 | `package/src/avflow/templates/` | Files written into project repos by `avflow init` |
-| `package/src/avflow/data/` | `team.toml` (generic default; release.py replaces it with the team file), `presets.toml` (stack presets; bump `version` when one gains paths), `plugin_manifest.json` (written by release.py) |
+| `package/src/avflow/data/` | `team.toml` (generic default; release.py replaces it with the team file), `presets.toml` (stack presets; bump `version` when one gains paths), `plugin_manifest.json` and `pm_plugin_manifest.json` (written by release.py) |
 | `package/tests/` | pytest suite; `fake_redmine.py` is an in-memory Redmine, `fake_repo.py` a project repository (profile, changed files, MR notes) |
 | `plugin/` | The Claude Code plugin marketplace source: team skills and commands (`plugins/avflow/`) |
+| `plugin-pm/` | The private PM marketplace source: PM-only skills `release`, `triage`, `ticket-writer` (`plugins/avflow-pm/`), installed only for accounts that can read `pm_marketplace` |
 | `team/avflow-team.toml` | **Team settings** for Enclave (URL, statuses, fields, workflow, models, monitor) — embedded into each release |
 | `scripts/` | `release.py`, `bootstrap.sh` / `.ps1` (install), `reset-avflow.sh` / `.ps1` (remove every trace, including old names) |
 | `docs/` | Decisions, designs, user guide, test plan, Windows test checklist, overview (`avflow-overview.md`) |
@@ -40,14 +41,14 @@ python3 scripts/release.py --marketplace-url https://github.com/alvin-enc/avflow
         --publish-to /tmp/fake-marketplace --skip-tests     # dry-run a release (no --push)
 ```
 
-A real release: `release.py … --publish-to ../avflow-marketplace --push` (the PM does this; needs `gh` signed in).
+A real release: `release.py … --publish-to ../avflow-marketplace --pm-publish-to ../avflow-pm-marketplace --push` (the PM does this; needs `gh` signed in).
 `release.py` runs the tests, validates `team/avflow-team.toml`, embeds it and the plugin checksums, builds the wheel,
 syncs the plugin to the marketplace repo, tags, and creates a GitHub Release with the wheel, bootstrap scripts and INSTALL.md.
 
 ## Rules for changing avflow
 
-- **Version** lives in three places and must match: `package/pyproject.toml`, `package/src/avflow/__init__.py`,
-  `plugin/plugins/avflow/.claude-plugin/plugin.json`. Bump only when the PM asks or a release is planned.
+- **Version** lives in four places and must match: `package/pyproject.toml`, `package/src/avflow/__init__.py`,
+  `plugin/plugins/avflow/.claude-plugin/plugin.json`, `plugin-pm/plugins/avflow-pm/.claude-plugin/plugin.json`. Bump only when the PM asks or a release is planned.
 - **Never break `avflow update`.** Members update from the previous release; test the update path mentally for every
   change to setup, config format, file locations or the plugin. Old config files must still load (unknown keys ignored).
 - **The static name check** (`tests/test_update.py::test_every_setup_step_name_resolves`) catches undefined names in
@@ -63,6 +64,8 @@ syncs the plugin to the marketplace repo, tags, and creates a GitHub Release wit
   step with their `.sh` twins. Reset scripts must keep removing old names (kickoff-kit, htkm-kit, redmine-agent).
 - **Hooks** (`avflow-git-guard`, `avflow-monitor`, `avflow-session-guard`) must never crash Claude Code: on any unexpected input, allow and exit 0.
   Only exit 2 for a deliberate block, with a clear message.
+- **PM skills** (`plugin-pm/`) are for PMs only; no shared skill, command, subagent or template may send the agent to
+  them (`tests/test_pm_skills.py`).
 - **Skills are generic team skills.** No project-specific words (machine, panel, test bench, a project's or customer's name) in avflow skills —
   those belong to the project's own repository: its `.avflow/project.toml`, the *Test environments and languages*
   section of its `CLAUDE.md`, and its own skills. `tests/test_skill_words.py` enforces it.
@@ -85,7 +88,9 @@ syncs the plugin to the marketplace repo, tags, and creates a GitHub Release wit
 
 ## Current state (Nov 2026)
 
-- Version **3.0.5** in the repository (3.0.5, Nov 28, is a hotfix: `avflow init --update-ci` refreshes a project's avflow CI files, which `avflow update` never touches, and `init` / `risk check` warn when they are stale; 3.0.4, Nov 21, is a hotfix: `avflow report` / `risk suggest` / `release-notes` print a message instead of a traceback on ticket-system errors, listing the visible projects for an unknown `--project`; 3.0.0 released Nov 13, 2026; 3.0.1 adds the gh / glab guardrails; 3.0.3, Nov 20, is
+- Version **3.1.0** in the repository, branch `pm-skills`, not yet released: `release`, `triage`, `ticket-writer` moved to
+  the PM-only plugin `avflow-pm` (private marketplace `alvin-enc/avflow-pm-marketplace`; GitHub access is the gate).
+  3.0.5 (Nov 28, a hotfix: `avflow init --update-ci` refreshes a project's avflow CI files, which `avflow update` never touches, and `init` / `risk check` warn when they are stale; 3.0.4, Nov 21, is a hotfix: `avflow report` / `risk suggest` / `release-notes` print a message instead of a traceback on ticket-system errors, listing the visible projects for an unknown `--project`; 3.0.0 released Nov 13, 2026; 3.0.1 adds the gh / glab guardrails; 3.0.3, Nov 20, is
   a hotfix quoting the `avflow-mr-title` CI script line; 3.0.2, released Nov 20 — usage limits and security re-check: `avflow check` applies the team settings once per installed
   version (`apply_if_new`), Sonnet planner, 150k / 250k thresholds, session guards, credential deny rules, nested-command
   guard). Releases to the marketplace may lag; check `git tag` and GitHub Releases.

@@ -6,7 +6,8 @@ One command sets up the team's AI coding workflow on a developer's machine:
   eleven tools, the same for every system, with the team rules enforced in code;
 - **repository and CI/CD** (v1: GitLab via `glab`; planned: GitHub via `gh`);
 - **Claude Code** with the member's **coding workflow** — **Superpowers** or a curated set of **Matt Pocock's** skills (pinned commit) — the **git guardrails** and **session guards** hooks, Matt Pocock's `handoff` skill and the **avflow plugin**
-  (team skills `tickets`, `workflow`, `qa-agent`, `ticket-writer`, `zoom-out`, `triage`, `incident`, `release`, `glossary`, `adr`, commands `/avflow:next-ticket`, `/avflow:check`);
+  (team skills `tickets`, `workflow`, `qa-agent`, `zoom-out`, `incident`, `glossary`, `adr`, commands `/avflow:next-ticket`, `/avflow:check`),
+  and, for PMs only, the **avflow-pm plugin** (`release`, `triage`, `ticket-writer`) from a private marketplace only PMs can read;
 - a final **check** (whoami on the ticket system, MCP registration, GitLab login, workflow, guardrails, plugins, skills).
 
 Tokens are asked once, verified, and stored in the **OS keyring** (macOS Keychain, Windows Credential Manager). They are
@@ -38,8 +39,8 @@ remembering them:
 **Why not just use Matt Pocock's skills?** We use them unchanged wherever we can. We only make a team version when the
 original writes directly to a ticket the customer can read, when it differs from team conventions (for example
 `docs/CONTEXT.md` instead of `GLOSSARY.md`), or when members on Superpowers need it too. Those versions are adapted from
-the originals and credit them (MIT): `triage` from `triage`, `glossary` and `adr` from `domain-modeling`, and the git
-guardrails from `git-guardrails-claude-code`.
+the originals and credit them (MIT): `triage` (a PM skill) from `triage`, `glossary` and `adr` from `domain-modeling`,
+and the git guardrails from `git-guardrails-claude-code`.
 
 **Generic team skills, project skills in the project.** avflow's skills use generic words (risk area, test environment,
 the customer's environment) and a test keeps project words out of them. Each project keeps its own specifics: risk areas

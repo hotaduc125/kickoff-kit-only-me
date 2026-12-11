@@ -22,6 +22,8 @@ GUARD_MARKER = "avflow-git-guard"
 SUPERPOWERS_MARKETPLACE = "obra/superpowers-marketplace"
 SUPERPOWERS_PLUGIN = "superpowers@superpowers-marketplace"
 AVFLOW_PLUGIN = "avflow@avflow"
+PM_MARKETPLACE_NAME = "avflow-pm"
+PM_PLUGIN = "avflow-pm@avflow-pm"   # PM-only skills; its marketplace is private
 MCP_NAME = "avflow-tickets"
 READ_TOOLS = ["whoami", "list_my_ready_tickets", "get_ticket", "find_hotspot_conflicts"]
 WRITE_TOOLS = ["add_private_note", "set_fields", "start_ticket", "assess_plan", "review_requirements", "submit_for_review",
@@ -394,6 +396,29 @@ def update_plugin(runner=run) -> bool:
     runner(["claude", "plugin", "marketplace", "update", "avflow"])
     code, out = runner(["claude", "plugin", "update", AVFLOW_PLUGIN])
     return code == 0 or "up to date" in out.lower() or "already" in out.lower()
+
+
+def sync_pm_plugin(pm_url: str, public_url: str, update: bool = False, runner=run) -> tuple[str, str]:
+    """Install the PM plugin for whoever can read the private PM marketplace; remove it from whoever cannot.
+
+    Returns (status, detail): "off" (the team has no PM marketplace), "installed", "failed" (detail: Claude Code's
+    message), "no-access" (removed if it was there) or "offline" (neither marketplace readable: the network or the
+    git login is the problem, not the access — the plugin is left as it is)."""
+    if not pm_url:
+        return "off", ""
+    if not can_read_repo(pm_url, runner):
+        if public_url and not can_read_repo(public_url, runner):
+            return "offline", ""
+        runner(["claude", "plugin", "uninstall", PM_PLUGIN])
+        runner(["claude", "plugin", "marketplace", "remove", PM_MARKETPLACE_NAME])
+        return "no-access", ""
+    good, out = install_plugin(pm_url, PM_PLUGIN, runner)
+    if not good:
+        return "failed", out.strip()[:200]
+    if update:
+        runner(["claude", "plugin", "marketplace", "update", PM_MARKETPLACE_NAME])
+        runner(["claude", "plugin", "update", PM_PLUGIN])
+    return "installed", ""
 
 
 # ---------- role subagents (model per task)

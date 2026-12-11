@@ -28,8 +28,8 @@ remembering them:
 **Why not just use Matt Pocock's skills?** We use them unchanged wherever we can. We only make a team version when the
 original writes directly to a ticket the customer can read, when it differs from team conventions (for example
 `docs/CONTEXT.md` instead of `GLOSSARY.md`), or when members on Superpowers need it too. Those versions are adapted from
-the originals and credit them (MIT): `triage` from `triage`, `glossary` and `adr` from `domain-modeling`, and the git
-guardrails from `git-guardrails-claude-code`.
+the originals and credit them (MIT): `triage` (a PM skill) from `triage`, `glossary` and `adr` from `domain-modeling`,
+and the git guardrails from `git-guardrails-claude-code`.
 
 **Generic team skills, project skills in the project.** avflow's skills use generic words (risk area, test environment,
 the customer's environment) and a test keeps project words out of them. Each project keeps its own specifics: risk areas
@@ -50,11 +50,12 @@ in `.avflow/project.toml`, test environments and languages in its `CLAUDE.md`, a
 | Repository and CI | GitLab | GitHub (`gh`, GitHub Actions) |
 | Coding agent | Claude Code (CLI and the Code tab of Claude Desktop) | Other agents such as Codex — the MCP server already works with any MCP client; skills, hooks and setup would need an agent adapter |
 
-## Plugin
+## Plugins
 
 | Plugin | Contents |
 |---|---|
-| `avflow` | Skills: `tickets`, `workflow`, `qa-agent`, `ticket-writer`, `zoom-out`, `triage`, `incident`, `release`, `glossary`, `adr` · Commands: `/avflow:next-ticket`, `/avflow:check` |
+| `avflow` | Skills: `tickets`, `workflow`, `qa-agent`, `zoom-out`, `incident`, `glossary`, `adr` · Commands: `/avflow:next-ticket`, `/avflow:check` |
+| `avflow-pm` (PMs only) | Skills: `release`, `triage`, `ticket-writer` — from a separate, private marketplace that only PMs can read; installed by setup for those accounts |
 
 Installed automatically by `avflow setup`. Manual install in Claude Code:
 

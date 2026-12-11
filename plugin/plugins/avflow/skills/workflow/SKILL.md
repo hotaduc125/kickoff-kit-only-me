@@ -69,9 +69,7 @@ suggest `avflow check`; do not silently skip the step.
 | Merge request description | team MR template | `pr`, following the team MR template |
 | Handoff | `handoff` | `handoff` |
 | Look back after a session | — | `retro` |
-| Classify an incoming customer ticket | `triage` (team) | `triage` (team — not Matt Pocock's, which publishes to the tracker) |
 | Field incident | `incident` (team) | `incident` (team) |
-| Prepare a release | `release` (team) | `release` (team) |
 | Domain terms / decisions | `glossary`, `adr` (team) | `glossary`, `adr` (team — instead of `domain-modeling`, which writes GLOSSARY.md) |
 
 ## Rules for every workflow

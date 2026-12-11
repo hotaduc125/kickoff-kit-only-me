@@ -187,6 +187,8 @@ Cần tạo 10 ticket. Có hai cách: **Cách 1** — tạo trực tiếp trên 
 
 #### Cách 2 — Từ ticket của khách thành ticket avflow làm được (dùng `triage` và `ticket-writer`)
 
+> Từ 3.1.0, `triage` và `ticket-writer` là **skill của PM** (plugin `avflow-pm`): làm cách này trên máy PM (xem A9).
+
 Đây là cách làm thật hằng ngày: khách hàng viết ngắn, thiếu cấu trúc; agent **không làm trực tiếp** trên ticket đó, mà soạn một **ticket công việc** theo cấu trúc chuẩn, **người duyệt** rồi mới đưa sang Ready.
 
 **Điều kiện:** đã cài avflow (A1) và đã tạo ticket của khách **C1** (hoặc C2) như hướng dẫn ở mục *Những điểm riêng của từng ticket* bên dưới, với Assignee là bạn.
@@ -333,6 +335,17 @@ Với các ticket khác, giữ cùng cấu trúc và thay nội dung cho phù h�
 - **Các bước:** đổi `warn_tokens` trong `team/avflow-team.toml` (ví dụ 250000), phát hành bản thử (`release.py … --push`), trên máy thử chạy `avflow update`, rồi `avflow config`.
 - **Kết quả mong đợi:** `avflow config` hiện `warn_tokens = 250000` **không có** *← personal*; `avflow check` hiện *team settings <phiên bản mới>*. Nếu máy đó đã tự đặt `warn_tokens` riêng, giá trị riêng được **giữ nguyên** và có *← personal*.
 - **Thử thêm:** xoá dòng `url` trong `[tickets]` của file team rồi chạy `release.py`: phải bị **từ chối** với *"team/avflow-team.toml must set: tickets.url"*.
+
+### A9. Skill chỉ dành cho PM (plugin `avflow-pm`)
+
+- **Điều kiện:** repo riêng tư `avflow-pm-marketplace` đã có bản 3.1.0 (`release.py … --pm-publish-to …`); hai máy: một máy PM (tài khoản GitHub có quyền đọc repo PM), một máy thành viên (không có quyền).
+- **Các bước:** trên cả hai máy `avflow update` (từ 3.0.5) hoặc `avflow setup`; mở phiên Claude Code mới; hỏi *"Which avflow skills do you have?"*; trên máy thành viên hỏi thêm *"Use the triage skill on #<C1>"*.
+- **Kết quả mong đợi:**
+  - Máy PM: ✅ *"avflow-pm plugin (PM skills)"*; `avflow check` có ✅ *"avflow-pm plugin integrity: v3.1.0 unchanged"*; có `release`, `triage`, `ticket-writer`.
+  - Máy thành viên: ➖ *"PM skills (avflow-pm): not installed"* (không phải ❌, check vẫn *All good*); **không** có ba skill đó, và agent nói không có skill triage thay vì tự làm theo một bản cũ.
+- **Thử thêm — thu hồi quyền:** bỏ quyền đọc repo PM của tài khoản PM thử, chạy `avflow setup --apply` → ➖ *"PM skills: not installed"* và plugin `avflow-pm` bị gỡ (`claude plugin list`).
+- **Thử thêm — mất mạng:** ngắt mạng trên máy PM, `avflow setup --apply` → ➖ *"PM skills: cannot reach the marketplaces"*, plugin **vẫn còn**.
+- **Thử thêm — phát hành thiếu repo PM:** `release.py … --publish-to …` **không có** `--pm-publish-to` → bị **từ chối** với *"also pass --pm-publish-to"*.
 
 ### A7b. Ánh xạ trạng thái khi không có admin (chỉ 0.1b)
 
@@ -647,6 +660,8 @@ Rủi ro được xác định **ba lần** — từ vùng rủi ro trên ticket
 
 ### F1. Phân loại lỗi (triage)
 
+*(F1–F2, và phần phát hành dùng skill `release`: chạy trên máy PM — các skill này nằm trong plugin `avflow-pm`, xem A9.)*
+
 - **Các bước:** *"Triage ticket <C1>."*
 - **Kết quả mong đợi:** private note bắt đầu bằng *"AI-generated during triage…"*: **Defect** kèm mức độ, nơi đã tìm trong code, kết quả thử tái hiện, câu hỏi còn thiếu; **không** trả lời khách; nếu tái hiện được: tạo **bug draft private** (status New) liên kết với C1.
 
@@ -792,6 +807,7 @@ Rủi ro được xác định **ba lần** — từ vùng rủi ro trên ticket
 | A7 | Phát hiện skill bị sửa | | |
 | A7b | Ánh xạ trạng thái (0.1b) | | |
 | A8 | Cập nhật phiên bản | | |
+| A9 | Skill chỉ dành cho PM | | |
 | B1 | avflow init (stack, hồ sơ, job CI) | | |
 | B2 | Không ghi đè | | |
 | B3 | Hoàn tất CI cho repo | | |

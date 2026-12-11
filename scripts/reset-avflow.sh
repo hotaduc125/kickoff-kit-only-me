@@ -37,9 +37,11 @@ for t in avflow kickoff-kit htkm-kit redmine-agent-mcp; do quiet uv tool uninsta
 
 step "Claude Code plugins and marketplaces"
 quiet claude plugin uninstall avflow@avflow
+quiet claude plugin uninstall avflow-pm@avflow-pm
 quiet claude plugin uninstall kickoff-kit@kickoff-kit
 quiet claude plugin uninstall htkm-kit@htkm-kit
 quiet claude plugin marketplace remove avflow
+quiet claude plugin marketplace remove avflow-pm
 quiet claude plugin marketplace remove kickoff-kit
 quiet claude plugin marketplace remove htkm-kit
 if [ "$KEEP_SP" -ne 1 ]; then
@@ -55,6 +57,7 @@ rm -f "$HOME/.claude/agents/avflow-planner.md" "$HOME/.claude/agents/avflow-impl
 for sk in handoff zoom-out grill-with-docs implement tdd diagnosing-bugs code-review prototype research codebase-design improve-codebase-architecture pr retro; do rm -rf "$HOME/.claude/skills/$sk"; done
 rm -rf "$HOME/.avflow" "$HOME/.kickoff-kit" "$HOME/.htkm-kit" "$HOME/.redmine-agent-mcp"
 rm -rf "$HOME/.claude/plugins/cache/avflow" "$HOME/.claude/plugins/marketplaces/avflow"
+rm -rf "$HOME/.claude/plugins/cache/avflow-pm" "$HOME/.claude/plugins/marketplaces/avflow-pm"
 rm -rf "$HOME/.claude/plugins/cache/kickoff-kit" "$HOME/.claude/plugins/marketplaces/kickoff-kit"
 rm -rf "$HOME/.claude/plugins/cache/htkm-kit" "$HOME/.claude/plugins/marketplaces/htkm-kit"
 if [ "$KEEP_SP" -ne 1 ]; then

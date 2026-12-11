@@ -3,6 +3,10 @@
 # Change it, release (`release.py --push`), and members get it with `avflow update`.
 # team_version is set by release.py.
 
+# Private marketplace with the PM-only skills (release, triage, ticket-writer). Only PMs get read access on GitHub;
+# avflow installs the avflow-pm plugin for whoever can read it and removes it from whoever cannot. "" = no PM plugin.
+pm_marketplace = "https://github.com/alvin-enc/avflow-pm-marketplace.git"
+
 [tickets]
 provider = "redmine"
 url = "https://redmine.enclave.vn"

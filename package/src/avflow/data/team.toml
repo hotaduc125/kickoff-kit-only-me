@@ -2,6 +2,7 @@
 # release.py embeds it here. Members never need to answer these questions in setup.
 team_version = "dev"
 marketplace = ""
+pm_marketplace = ""
 
 [tickets]
 provider = "redmine"

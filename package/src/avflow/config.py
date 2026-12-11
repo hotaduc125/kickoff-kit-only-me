@@ -81,12 +81,14 @@ class Config:
     models: ModelsConfig = field(default_factory=ModelsConfig)
     monitor: MonitorConfig = field(default_factory=MonitorConfig)
     guards: GuardsConfig = field(default_factory=GuardsConfig)
+    pm_marketplace: str = ""          # git URL of the private PM marketplace (avflow-pm plugin); "" = none
 
     # ---------- dict form
     SECTIONS = ("tickets", "repo", "workflow", "models", "monitor", "guards")
+    TOP = ("marketplace", "pm_marketplace")   # top-level keys (outside the sections)
 
     def to_dict(self) -> dict:
-        d = {"marketplace": self.marketplace}
+        d = {k: getattr(self, k) for k in self.TOP}
         for sec in self.SECTIONS:
             d[sec] = dict(getattr(self, sec).__dict__)
         return d
@@ -97,7 +99,7 @@ class Config:
             return cls(**{k: v for k, v in (data.get(sec) or {}).items() if k in cls.__dataclass_fields__})
         return Config(build(TicketConfig, "tickets"), build(RepoConfig, "repo"), data.get("marketplace", "") or "",
                       build(WorkflowConfig, "workflow"), build(ModelsConfig, "models"), build(MonitorConfig, "monitor"),
-                      build(GuardsConfig, "guards"))
+                      build(GuardsConfig, "guards"), data.get("pm_marketplace", "") or "")
 
     # ---------- file: team defaults (shipped with the release) + personal overrides (~/.avflow/config.toml)
     @staticmethod
@@ -117,8 +119,9 @@ class Config:
         base = Config.team(team).to_dict()
         mine = self.to_dict()
         out = {}
-        if mine["marketplace"] != base["marketplace"]:
-            out["marketplace"] = mine["marketplace"]
+        for k in self.TOP:
+            if mine[k] != base[k]:
+                out[k] = mine[k]
         for sec in self.SECTIONS:
             diff = {k: v for k, v in mine[sec].items() if base[sec].get(k) != v}
             if diff:
@@ -132,8 +135,7 @@ class Config:
         lines = ["# avflow personal configuration — only what differs from the team configuration.",
                  "# The team configuration comes with each avflow release (`avflow config` shows both).",
                  "# No secrets here: tokens are in the OS keyring."]
-        if "marketplace" in ov:
-            lines += [f"marketplace = {_val(ov['marketplace'])}"]
+        lines += [f"{k} = {_val(ov[k])}" for k in self.TOP if k in ov]
         for sec in self.SECTIONS:
             if sec in ov:
                 lines += ["", f"[{sec}]"] + [f"{k} = {_val(v)}" for k, v in ov[sec].items()]
@@ -171,7 +173,8 @@ def sources(path: Path = CONFIG_FILE, team: dict | None = None) -> dict:
     for sec in Config.SECTIONS:
         for k in cfg[sec]:
             out[f"{sec}.{k}"] = "personal" if k in (personal.get(sec) or {}) else "team"
-    out["marketplace"] = "personal" if "marketplace" in personal else "team"
+    for k in Config.TOP:
+        out[k] = "personal" if k in personal else "team"
     return out
 
 
