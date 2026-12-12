@@ -445,7 +445,7 @@ see. Set a default project once with `avflow config --edit` (`project` under `[t
 When run inside the repository with `glab` signed in, the report also has a section **Changes to the avflow gate or
 the pipeline**: merged merge requests (up to 50 looked up) that changed the pipeline, the profile, the avflow CI scripts
 or CODEOWNERS, with the files each changed. Check there that a person approved each. Known limit: GitLab's `/changes` can truncate
-very large merge requests, so the report may miss a gate file in one, so for a large merge request check by hand.
+very large merge requests, so the report may miss a gate file in one; check a very large merge request by hand.
 
 **Rollout of the target-branch gate:** after `avflow update`, each project runs `avflow init --update-ci` on a branch
 and merges the result; until then its pipeline still runs the script from the merge request's branch.
