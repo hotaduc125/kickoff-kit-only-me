@@ -114,6 +114,8 @@ def test_build_report_end_to_end_without_gitlab():
     text = report.build_report(FakeAdapter(), CFG, "shop", 7, runner=lambda c, interactive=False: (1, "glab: not a repo"),
                                now=datetime(2026, 11, 10, tzinfo=timezone.utc))
     assert "| Release 1 |" in text and "#1 T1 — estimated 4 h, spent 8.0 h" in text and "not available" in text
+    assert "## Changes to the avflow gate and the pipeline (merged MRs)" in text
+    assert "- not available (" in text.split("## Changes to the avflow gate")[1]
 
 
 def test_build_report_with_gitlab():
@@ -379,3 +381,49 @@ def test_gitlab_mrs_encodes_the_timestamp():
         return 0, "[]"
     report.gitlab_mrs(datetime(2026, 11, 14, 15, 46, tzinfo=timezone.utc), None, runner)
     assert "+" not in seen[0] and "updated_after=2026-11-14T15%3A46%3A00%2B00%3A00" in seen[0]
+
+
+def _gate_runner(changes_by_iid, mrs):
+    def runner(cmd, interactive=False):
+        path = cmd[-1]
+        if path.endswith("/changes"):
+            iid = int(path.split("/")[-2])
+            return (0, json.dumps({"changes": changes_by_iid[iid]})) if iid in changes_by_iid else (1, "boom")
+        return (0, json.dumps(mrs)) if "pipelines" not in path else (0, "[]")
+    return runner
+
+
+def test_gate_changes_lists_only_mrs_touching_gate_files():
+    mrs = [{"iid": 7, "title": "A", "web_url": "u7"}, {"iid": 8, "title": "B", "web_url": "u8"}, {"iid": 9, "title": "C", "web_url": "u9"}]
+    runner = _gate_runner({7: [{"new_path": "src/a.py", "old_path": "src/a.py"}],
+                           8: [{"new_path": "ci/avflow_risk_check.py", "old_path": "ci/avflow_risk_check.py"},
+                               {"new_path": "src/b.py", "old_path": "src/b.py"}]}, mrs)
+    rows = report.gate_changes(mrs, runner)
+    assert rows == [{"iid": 8, "title": "B", "web_url": "u8", "files": ["ci/avflow_risk_check.py"]},
+                    {"iid": 9, "title": "C", "web_url": "u9", "files": None}]
+
+
+def test_gate_changes_counts_a_deleted_gate_file():
+    rows = report.gate_changes([{"iid": 7, "title": "A", "web_url": "u"}],
+                               _gate_runner({7: [{"new_path": ".gitlab-ci.avflow.yml", "old_path": ".gitlab-ci.avflow.yml", "deleted_file": True}]}, []))
+    assert rows[0]["files"] == [".gitlab-ci.avflow.yml"]
+
+
+def test_gate_changes_none_without_mrs():
+    assert report.gate_changes(None) is None
+
+
+def test_gate_section_text():
+    text = "\n".join(report.gate_section([{"iid": 8, "title": "B", "web_url": "u", "files": ["CODEOWNERS"]},
+                                          {"iid": 9, "title": "C", "web_url": "u", "files": None}], total=60))
+    assert "## Changes to the avflow gate and the pipeline (merged MRs)" in text
+    assert "- !8 B — `CODEOWNERS`" in text and "!9 C — could not be read" in text and "first 50 of 60" in text
+    assert "- none" in "\n".join(report.gate_section([], total=3))
+
+
+def test_build_report_has_the_gate_section():
+    mrs = [{"iid": 7, "title": "Pipeline", "web_url": "u", "created_at": "2026-11-08T00:00:00Z", "merged_at": "2026-11-08T05:00:00Z"}]
+    text = report.build_report(FakeAdapter(), CFG, "shop", 7,
+                               runner=_gate_runner({7: [{"new_path": ".gitlab-ci.yml", "old_path": ".gitlab-ci.yml"}]}, mrs),
+                               now=datetime(2026, 11, 10, tzinfo=timezone.utc))
+    assert "!7 Pipeline — `.gitlab-ci.yml`" in text

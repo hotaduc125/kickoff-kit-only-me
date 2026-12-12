@@ -2,7 +2,8 @@
 
 Read-only. Metrics follow the team's working model: progress per release, tickets over estimate,
 reopened tickets, merge-request flow and first-pipeline success, and (3.0) the risk of the reviewed changes —
-taken from the private '[avflow] required' notes that start_ticket, assess_plan and review_requirements write.
+taken from the private '[avflow] required' notes that start_ticket, assess_plan and review_requirements write,
+and the merged MRs that changed the avflow gate or the pipeline files (GitLab Free cannot block those changes).
 """
 from __future__ import annotations
 
@@ -132,6 +133,9 @@ def _dt(s):
         return None
 
 
+MR_CAP = 50  # merge requests looked up one by one (pipelines, changed files)
+
+
 # ---------- collection
 def gitlab_mrs(since: datetime, cwd: str | None, runner=st.run) -> tuple[list[dict], dict[int, str]] | None:
     code, out = runner(["glab", "api", f"projects/:fullpath/merge_requests?state=merged&updated_after={quote(since.isoformat(), safe='')}&per_page=100"])
@@ -142,7 +146,7 @@ def gitlab_mrs(since: datetime, cwd: str | None, runner=st.run) -> tuple[list[di
     except ValueError:
         return None
     first = {}
-    for m in mrs[:50]:
+    for m in mrs[:MR_CAP]:
         c, o = runner(["glab", "api", f"projects/:fullpath/merge_requests/{m['iid']}/pipelines"])
         try:
             pipes = json.loads(o) if c == 0 else []
@@ -150,6 +154,44 @@ def gitlab_mrs(since: datetime, cwd: str | None, runner=st.run) -> tuple[list[di
         except (ValueError, KeyError, IndexError):
             first[m["iid"]] = None
     return mrs, first
+
+
+def gate_changes(mrs: list[dict] | None, runner=st.run) -> list[dict] | None:
+    """Merged MRs whose changes touch the gate files; an unreadable MR gets files=None."""
+    if mrs is None:
+        return None
+    rows = []
+    for m in mrs[:MR_CAP]:
+        row = {"iid": m["iid"], "title": m.get("title", ""), "web_url": m.get("web_url", "")}
+        try:
+            c, o = runner(["glab", "api", f"projects/:fullpath/merge_requests/{m['iid']}/changes"])
+            if c != 0:
+                raise ValueError("glab failed")
+            files = []
+            for ch in json.loads(o)["changes"]:
+                files += [ch.get("new_path"), ch.get("old_path")]
+            hit = risk.gate_files([f for f in files if f])
+        except (ValueError, KeyError, TypeError, AttributeError):
+            rows.append({**row, "files": None})
+            continue
+        if hit:
+            rows.append({**row, "files": hit})
+    return rows
+
+
+def gate_section(rows: list[dict] | None, total: int) -> list[str]:
+    lines = ["## Changes to the avflow gate and the pipeline (merged MRs)", ""]
+    if rows is None:
+        return lines + ["- not available (run in the project repository with glab signed in)"]
+    for r in rows:
+        what = "could not be read" if r["files"] is None else ", ".join(f"`{f}`" for f in r["files"])
+        lines.append(f"- !{r['iid']} {r['title']} — {what}")
+    if not rows:
+        lines.append("- none")
+    if total > MR_CAP:
+        lines.append(f"- only the first {MR_CAP} of {total} merged MRs were checked")
+    lines.append("- The branch cannot hide these: check that each was approved by a code owner.")
+    return lines
 
 
 def build_report(adapter, cfg, project: str, days: int = 7, runner=st.run, now: datetime | None = None) -> str:
@@ -187,5 +229,6 @@ def build_report(adapter, cfg, project: str, days: int = 7, runner=st.run, now: 
         lines += [f"- Merged: {m['merged']}",
                   f"- Median time from open to merge: {m['median_hours_to_merge']} h" if m["median_hours_to_merge"] is not None else "- Median time from open to merge: —",
                   f"- First pipeline green: {m['first_pipeline_green']}" if m["first_pipeline_green"] else "- First pipeline green: —"]
+    lines += ["", *gate_section(gate_changes(g[0] if g else None, runner), len(g[0]) if g else 0)]
     lines.append("")
     return "\n".join(lines)
