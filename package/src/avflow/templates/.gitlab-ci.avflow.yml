@@ -74,11 +74,11 @@ avflow-risk-check:
            git show "origin/$T:ci/avflow_risk.py" > "$D/avflow_risk.py" 2>/dev/null; then
           export AVFLOW_GATE_SCRIPT=target
         else
-          cp ci/avflow_risk_check.py ci/avflow_risk.py "$D/"; export AVFLOW_GATE_SCRIPT=branch
+          cp ci/avflow_risk_check.py ci/avflow_risk.py "$D/" || exit 1; export AVFLOW_GATE_SCRIPT=branch
           echo "avflow-risk-check: $T has no avflow gate script yet — running this branch's copy."
         fi
       else
-        cp ci/avflow_risk_check.py ci/avflow_risk.py "$D/"; export AVFLOW_GATE_SCRIPT=branch-unverified
+        cp ci/avflow_risk_check.py ci/avflow_risk.py "$D/" || exit 1; export AVFLOW_GATE_SCRIPT=branch-unverified
         echo "avflow-risk-check: could not fetch $T — running this branch's copy of the gate script."
       fi
       python "$D/avflow_risk_check.py"

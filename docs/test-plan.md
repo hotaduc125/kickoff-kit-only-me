@@ -433,7 +433,7 @@ Với các ticket khác, giữ cùng cấu trúc và thay nội dung cho phù h�
 
 - **Điều kiện:** repo `avflow-sandbox` đã chạy `avflow init --update-ci` và merge vào `develop`. **Không kiểm chứng được ngoài GitLab thật.**
 - **Các bước:** (1) tạo MR mới có sửa `ci/avflow_risk_check.py` để luôn in "all checks satisfied" / thoát 0; (2) với một repo mới chưa có avflow trên `develop`, mở MR đầu tiên thêm avflow; (3) (tuỳ chọn) làm job không `fetch` được nhánh đích (ví dụ token hết quyền).
-- **Kết quả mong đợi:** (1) dòng đầu của log có ` · gate script from <nhánh đích>` và kết quả vẫn theo bản của `develop`, bản sửa không có tác dụng; (2) nhánh đích chưa có script nên chạy bản của nhánh và dòng đầu ghi ` · gate script from this branch (<nhánh đích> has none yet)`; (3) dòng đầu ghi ` · gate script from this branch (could not fetch <nhánh đích>)`, chạy bản của nhánh — cổng không độc lập, phải xem tay.
+- **Kết quả mong đợi:** (1) dòng đầu của log có ` · gate script from <nhánh đích>` và kết quả vẫn theo bản của `develop`, bản sửa không có tác dụng; (2) nhánh đích chưa có script nên chạy bản của nhánh và dòng tiêu đề `avflow-risk-check · …` ghi ` · gate script from this branch (<nhánh đích> has none yet)`; (3) dòng tiêu đề `avflow-risk-check · …` ghi ` · gate script from this branch (could not fetch <nhánh đích>)`, chạy bản của nhánh — cổng không độc lập, phải xem tay.
 
 ### B11. Dòng "Gate files:" và mục báo cáo
 

@@ -156,7 +156,7 @@ def test_script_moves_the_ticket_with_the_team_names(monkeypatch, capsys):
 
 needs_sh = pytest.mark.skipif(not shutil.which("sh") or not shutil.which("git"), reason="POSIX shell")
 PRINT = lambda word: f'import os; print("{word}", os.environ["AVFLOW_GATE_SCRIPT"])'
-GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
 
 
 def _git(cwd, *args):
@@ -212,6 +212,12 @@ def test_job_falls_back_to_the_branch_copy_when_the_target_has_none(tmp_path):
     repo = _gate_repo(tmp_path, {"README.md": "x"}, {"ci/avflow_risk_check.py": PRINT("BRANCH"), "ci/avflow_risk.py": ""})
     r = _run_job(repo)
     assert "BRANCH branch" in r.stdout and "develop has no avflow gate script yet" in r.stdout
+
+
+@needs_sh
+def test_job_fails_closed_when_neither_target_nor_branch_has_the_gate_script(tmp_path):
+    repo = _gate_repo(tmp_path, {"README.md": "x"}, {"README.md": "y"})
+    assert _run_job(repo).returncode != 0
 
 
 @needs_sh

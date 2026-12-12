@@ -448,7 +448,9 @@ or CODEOWNERS, with the files each changed. Check there that a person approved e
 very large merge requests, so the report may miss a gate file in one; check a very large merge request by hand.
 
 **Rollout of the target-branch gate:** after `avflow update`, each project runs `avflow init --update-ci` on a branch
-and merges the result; until then its pipeline still runs the script from the merge request's branch.
+and merges the result; until then its pipeline still runs the script from the merge request's branch. Do this in order: update every member first (members still on 3.1 treat `code-owner` without owners as a profile
+problem and cannot start tickets), then refresh the project's CI files, and only then give *Build and CI* `code-owner`
+without owners or run `avflow init` for a new project.
 
 The risk section reads the private notes avflow writes at start, plan and review, so it covers the tickets that reached
 `review_requirements` in the period. Areas found **only at review** mean the ticket and the plan missed a risk: improve

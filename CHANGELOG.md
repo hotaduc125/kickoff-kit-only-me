@@ -8,7 +8,10 @@ What changed in each avflow release, newest first. Why things changed is in `doc
 The CI gate's own files. Upgrading: `avflow update`, then in each project repository run `avflow init --update-ci` on a
 branch and merge the result (`avflow update` does not change project repositories). Run `avflow risk check`: it names
 the change to the *Build and CI* checks (`code-owner`) and the owners to set. Until a project runs `--update-ci`, its
-pipeline keeps the old job, which runs the script from the merge request's own branch.
+pipeline keeps the old job, which runs the script from the merge request's own branch. Rollout order: members still on 3.1 treat `code-owner` without owners as a profile
+problem (`start_ticket` refuses their tickets), and a target branch still holding the old `ci/avflow_risk.py` passes
+such a profile, so update every member (`avflow update`) and run `avflow init --update-ci` in the project before
+running `avflow init` for a new project or giving *Build and CI* `code-owner` without owners.
 
 ### Changed
 
