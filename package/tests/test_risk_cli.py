@@ -33,9 +33,15 @@ def test_check_ok(tmp_path, capsys):
 
 
 def test_check_problems_fail(tmp_path, capsys):
-    write(tmp_path, '[[risk.area]]\nname = "A"\nchecks = ["code-owner"]')
+    write(tmp_path, '[[risk.area]]\nname = "A"\nchecks = ["telepathy"]')
     assert cli.main(["risk", "check", "--path", str(tmp_path)]) == 1
-    assert "owners" in capsys.readouterr().out
+    assert "unknown check" in capsys.readouterr().out
+
+
+def test_check_shows_the_owners_warning_and_passes(tmp_path, capsys):
+    write(tmp_path, '[[risk.area]]\nname = "A"\npaths = ["x/**"]\nchecks = ["code-owner"]')
+    assert cli.main(["risk", "check", "--path", str(tmp_path)]) == 0
+    assert "needs owners" in capsys.readouterr().out
 
 
 def test_check_missing_profile(tmp_path, capsys):

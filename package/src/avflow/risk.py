@@ -358,7 +358,8 @@ def parse(text: str) -> Profile:
         owners = str_list(where, a.get("owners", []), "owners")
         checks = checks_of(where, a.get("checks", []))
         if "code-owner" in checks and not owners:
-            p.problems.append(f"{where}: 'code-owner' needs owners (for example owners = [\"@lead\"])")
+            p.warnings.append(f"{where}: 'code-owner' needs owners \u2014 until they are set, the CI job cannot verify "
+                              f"the approval (for example owners = [\"@lead\"])")
         p.areas.append(Area(name, list(paths), list(owners), checks))
 
     if "other" in r:
@@ -524,9 +525,12 @@ def render_profile(name: str, stacks: list[str], today: date | None = None, pres
         "gate = \"report\"      # pilot: the CI job lists missing checks; \"fail\" makes it block the merge",
     ]
     for concern, title, paths in _preset_areas(stacks, presets):
+        checks = presets["checks"][concern]
+        owners_hint = ("# owners = [\"@username\"]   # needed: a person approves these changes (code-owner); "
+                       "then run `avflow risk sync`" if "code-owner" in checks else
+                       "# owners = [\"@username\"]   # then add \"code-owner\" to checks and run `avflow risk sync`")
         L += ["", "[[risk.area]]", f"name   = {json.dumps(title)}", f"paths  = {_toml_list(paths)}",
-              "# owners = [\"@username\"]   # then add \"code-owner\" to checks and run `avflow risk sync`",
-              f"checks = {_toml_list(presets['checks'][concern])}"]
+              owners_hint, f"checks = {_toml_list(checks)}"]
     sugg = [(st, x) for st in stacks for x in presets["preset"][st].get("suggested", [])]
     if sugg:
         L += ["", "# ---- Suggested by the stack presets: uncomment what applies to this project."]
@@ -558,6 +562,24 @@ def preset_drift(profile: Profile, presets: dict | None = None) -> dict[str, lis
         if a is None:
             continue                       # the project removed the area: its choice
         missing = [x for x in paths if x not in a.paths]
+        if missing:
+            out[a.name] = missing
+    return out
+
+
+def preset_check_drift(profile: Profile, presets: dict | None = None) -> dict[str, list[str]]:
+    """Checks a newer preset gives an area that the profile's area of the same name lacks (after a version bump).
+    The shared areas apply to every project, so this also reaches profiles without a stack."""
+    presets = presets or load_presets()
+    if profile.preset_version is None or profile.preset_version >= presets["version"]:
+        return {}
+    stacks = [x for x in profile.presets if x in presets["preset"]]
+    out = {}
+    for concern, title, _ in _preset_areas(stacks, presets):
+        a = profile.area(title)
+        if a is None:
+            continue                       # the project removed the area: its choice
+        missing = [c for c in presets["checks"][concern] if c not in a.checks]
         if missing:
             out[a.name] = missing
     return out

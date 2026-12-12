@@ -48,6 +48,8 @@ def test_rendered_profile_is_valid_and_has_the_agreed_defaults():
                                            "checklist:Migration and rollback tested on a copy of the data"]
     assert a["Infrastructure"].checks == ["plan-confirmation", "independent-review"]
     assert {".avflow/**", "CODEOWNERS", "ci/avflow_*", ".gitlab-ci.yml"} <= set(a["Build and CI"].paths)
+    assert a["Build and CI"].checks == ["independent-review", "code-owner"] and a["Build and CI"].owners == []
+    assert any("Build and CI" in w and "owners" in w for w in p.warnings)
     assert p.default_checks == ["plan-confirmation", "independent-review"] and p.default_until == date(2026, 12, 25)
     assert p.other_checks == ["plan-confirmation", "independent-review"] and p.gate == "report"
     assert p.presets == ["dotnet"] and p.preset_version == risk.load_presets()["version"]
@@ -92,3 +94,20 @@ def test_preset_drift_reports_paths_added_to_a_newer_preset():
 def test_preset_drift_ignores_areas_the_project_removed():
     p = risk.parse('[project]\npresets = ["node"]\npreset_version = 0\n')
     assert risk.preset_drift(p) == {}
+
+
+def test_check_drift_names_code_owner_for_profiles_of_preset_version_1():
+    p = risk.parse('[project]\npresets = ["node"]\npreset_version = 1\n'
+                   '[[risk.area]]\nname = "Build and CI"\npaths = ["ci/avflow_*"]\nchecks = ["independent-review"]')
+    assert risk.preset_check_drift(p) == {"Build and CI": ["code-owner"]}
+
+
+def test_check_drift_reaches_profiles_without_a_stack():
+    p = risk.parse('[project]\npresets = []\npreset_version = 1\n'
+                   '[[risk.area]]\nname = "Build and CI"\npaths = ["ci/avflow_*"]\nchecks = ["independent-review"]')
+    assert risk.preset_check_drift(p) == {"Build and CI": ["code-owner"]}
+
+
+def test_check_drift_is_quiet_for_current_profiles_and_removed_areas():
+    assert risk.preset_check_drift(risk.parse(risk.render_profile("x", ["node"]))) == {}
+    assert risk.preset_check_drift(risk.parse('[project]\npreset_version = 1\n')) == {}

@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def test_sandbox_example_profile_is_valid():
     p = risk.parse((ROOT / "examples/avflow-sandbox/avflow-profile.example.toml").read_text(encoding="utf-8"))
     assert p.problems == []
+    assert p.preset_version == risk.load_presets()["version"]
     assert [a.name for a in p.areas][-2:] == ["Machine control", "Payments"] and len(p.areas) == 7
     assert p.default_checks == []          # [risk.default] commented out (B8)
     r = risk.requirements(p, [], ["src/sandbox/machine.py"])

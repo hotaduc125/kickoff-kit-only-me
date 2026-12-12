@@ -70,9 +70,13 @@ def test_valid_profile_has_no_problems():
     assert p.problems == [] and [a.name for a in p.areas] == ["Machine control", "Build and CI", "Payments"]
 
 
+def test_code_owner_without_owners_is_a_warning_not_a_problem():
+    p = risk.parse('[[risk.area]]\nname = "A"\npaths = ["x/**"]\nchecks = ["code-owner"]')
+    assert p.problems == [] and any("owners" in w and "cannot verify" in w for w in p.warnings)
+
+
 @pytest.mark.parametrize("bad,needle", [
     ('[[risk.area]]\nname = "A"\npaths = ["x/**"]\nchecks = ["telepathy"]', "unknown check"),
-    ('[[risk.area]]\nname = "A"\npaths = ["x/**"]\nchecks = ["code-owner"]', "owners"),
     ('[[risk.area]]\nname = "A"\nchecks = ["independent-review"]\n[[risk.area]]\nname = "a"\nchecks = ["independent-review"]', "twice"),
     ('[[risk.area]]\nname = "Other high risk"\nchecks = ["independent-review"]', "reserved"),
     ('[[risk.area]]\nname = "None"\nchecks = ["independent-review"]', "reserved"),
