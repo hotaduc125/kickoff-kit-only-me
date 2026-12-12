@@ -563,6 +563,28 @@ def preset_drift(profile: Profile, presets: dict | None = None) -> dict[str, lis
     return out
 
 
+# ---------- the CI gate's own files: changing them is itself a high-risk change
+GATE_FILES: tuple[str, ...] = (".gitlab-ci.yml", ".gitlab-ci.*.yml", ".avflow/**", "ci/avflow_*", "CODEOWNERS",
+                               ".gitlab/CODEOWNERS", "docs/CODEOWNERS")
+GATE_SAMPLES: tuple[str, ...] = (".gitlab-ci.yml", ".gitlab-ci.avflow.yml", ".avflow/project.toml",
+                                 "ci/avflow_risk_check.py", "ci/avflow_risk.py", "CODEOWNERS")   # real files for the coverage check
+
+
+def gate_files(files: list[str]) -> list[str]:
+    """The given files that are the gate's own (pipeline, profile, avflow CI scripts, CODEOWNERS), in input order."""
+    out: list[str] = []
+    for f in files:
+        p = norm_path(f)
+        if p not in out and any(glob_match(g, p) for g in GATE_FILES):
+            out.append(p)
+    return out
+
+
+def gate_coverage_gaps(profile: Profile) -> list[str]:
+    """The gate samples that no risk area's paths cover: the profile would not flag a change to them."""
+    return [s for s in GATE_SAMPLES if not any(glob_match(g, s) for a in profile.areas for g in a.paths)]
+
+
 # ---------- generated files: CODEOWNERS block and the CI copy of this module
 CODEOWNERS_BEGIN = "# >>> avflow risk areas"
 CODEOWNERS_END = "# <<< avflow risk areas"

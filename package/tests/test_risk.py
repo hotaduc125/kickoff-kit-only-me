@@ -191,3 +191,26 @@ def test_grow_only_adds_and_keeps_order():
 def test_describe_check():
     assert "Tested" in risk.describe("checklist:Tested on the bench")
     assert risk.describe("plan-confirmation").startswith("Plan confirmation")
+
+
+# ---------- the CI gate's own files
+def test_gate_files_picks_pipeline_profile_scripts_and_codeowners():
+    files = ["src/a.py", ".gitlab-ci.yml", ".gitlab-ci.avflow.yml", ".avflow/project.toml",
+             "ci/avflow_risk_check.py", "ci/build.sh", "CODEOWNERS", "docs/CODEOWNERS", "README.md"]
+    assert risk.gate_files(files) == [".gitlab-ci.yml", ".gitlab-ci.avflow.yml", ".avflow/project.toml",
+                                      "ci/avflow_risk_check.py", "CODEOWNERS", "docs/CODEOWNERS"]
+
+
+def test_gate_files_normalises_paths():
+    assert risk.gate_files(["ci\\avflow_risk.py", "./.gitlab-ci.yml"]) == ["ci/avflow_risk.py", ".gitlab-ci.yml"]
+
+
+def test_gate_coverage_of_a_rendered_profile_is_complete():
+    assert risk.gate_coverage_gaps(risk.parse(risk.render_profile("x", []))) == []
+
+
+def test_gate_coverage_gaps_when_build_and_ci_is_narrowed_or_removed():
+    narrowed = '[[risk.area]]\nname = "Build and CI"\npaths = [".gitlab-ci.yml"]\nchecks = ["independent-review"]'
+    assert risk.gate_coverage_gaps(risk.parse(narrowed)) == [".gitlab-ci.avflow.yml", ".avflow/project.toml",
+                                                             "ci/avflow_risk_check.py", "ci/avflow_risk.py", "CODEOWNERS"]
+    assert risk.gate_coverage_gaps(risk.parse("")) == list(risk.GATE_SAMPLES)
