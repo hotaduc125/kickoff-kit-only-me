@@ -82,6 +82,25 @@ def test_cli_init_update_ci(tmp_path, capsys, monkeypatch):
     assert (tmp_path / "CLAUDE.md").read_text() == "mine" and not (tmp_path / "docs").exists()
 
 
+def test_init_warns_that_build_and_ci_needs_owners(tmp_path):
+    r = ir.init_repo(tmp_path, cfg=TEAM, stacks=[])
+    assert any("Build and CI" in w and "owners" in w for w in r["warnings"])
+
+
+def test_init_warns_when_the_existing_profile_lost_gate_coverage(tmp_path):
+    (tmp_path / ".avflow").mkdir()
+    (tmp_path / ".avflow/project.toml").write_text('[[risk.area]]\nname = "A"\npaths = ["src/**"]\nchecks = ["independent-review"]')
+    r = ir.init_repo(tmp_path, cfg=TEAM, stacks=[])
+    assert any("No risk area covers the avflow gate files" in w and "ci/avflow_risk_check.py" in w for w in r["warnings"])
+
+
+def test_cli_init_next_steps_ask_for_build_and_ci_owners(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(cli.Config, "load", staticmethod(lambda *a, **k: TEAM))
+    assert cli.main(["init", "--path", str(tmp_path), "--stack", "python"]) == 0
+    out = capsys.readouterr().out
+    assert 'Set owners for "Build and CI"' in out and "needs owners" in out
+
+
 def test_risk_check_warns_about_stale_ci_files_even_without_a_profile(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(cli.Config, "load", staticmethod(lambda *a, **k: TEAM))
     (tmp_path / ".gitlab-ci.avflow.yml").write_text(OLD_YML)

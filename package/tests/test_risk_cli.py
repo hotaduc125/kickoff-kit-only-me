@@ -77,3 +77,11 @@ def test_check_warns_when_ci_would_create_no_pipeline(tmp_path, capsys):
     (tmp_path / ".gitlab-ci.yml").write_text("include:\n  - local: .gitlab-ci.avflow.yml\ntest:\n  script: [pytest]\n")
     cli.main(["risk", "check", "--path", str(tmp_path)])
     assert "GitLab creates no pipeline" not in capsys.readouterr().out
+
+
+def test_risk_check_warns_about_gate_coverage_and_check_drift(tmp_path, capsys):
+    write(tmp_path, '[project]\npresets = []\npreset_version = 1\n'
+                    '[[risk.area]]\nname = "Build and CI"\npaths = [".gitlab-ci.yml"]\nchecks = ["independent-review"]')
+    assert cli.main(["risk", "check", "--path", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert "No risk area covers the avflow gate files" in out and "adds checks to 'Build and CI': code-owner" in out

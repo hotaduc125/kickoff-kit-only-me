@@ -272,7 +272,8 @@ def test_init_warns_when_existing_ci_has_only_avflow_jobs(tmp_path):
     r = init_repo(tmp_path)
     assert any("no pipeline" in w for w in r["warnings"])
     (tmp_path / ".gitlab-ci.yml").write_text("include:\n  - local: .gitlab-ci.avflow.yml\ntest:\n  script: [pytest]\n")
-    assert init_repo(tmp_path)["warnings"] == []
+    ws = init_repo(tmp_path)["warnings"]
+    assert not any("no pipeline" in w or "out of date" in w for w in ws)
 
 
 def test_init_no_hint_when_include_present(tmp_path):

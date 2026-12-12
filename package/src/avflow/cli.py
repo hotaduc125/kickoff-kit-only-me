@@ -621,7 +621,8 @@ def cmd_init(args) -> int:
         print(f"  ⚠️  {w}")
     print("\nNext:\n"
           "  1. .avflow/project.toml: review the risk areas, add the project's own (payments, authentication, …) and\n"
-          "     owners; then `avflow risk check` and `avflow risk sync` (CODEOWNERS).\n"
+          "     owners; then `avflow risk check` and `avflow risk sync` (CODEOWNERS). Set owners for \"Build and CI\" —\n"
+          "     a person approves gate and pipeline changes.\n"
           "  2. Fill the TODOs in CLAUDE.md; add terms to docs/CONTEXT.md. Replace the placeholder job build-and-test in\n"
           "     .gitlab-ci.yml with the project's build and test jobs (GitLab needs one job outside .pre / .post).\n"
           "  3. GitLab CI/CD variables: REDMINE_URL, REDMINE_CI_API_KEY (protected), REDMINE_READ_API_KEY (read-only account,\n"
@@ -702,6 +703,13 @@ def _risk_generated_warnings(root, p) -> None:
         print(f"  ⚠️  {CI_NO_PIPELINE}.")
     for area, paths in risk.preset_drift(p).items():
         print(f"  ⚠️  A newer stack preset adds paths to '{area}': {', '.join(paths)} — add them by merge request if they apply.")
+    from .init_repo import GATE_GAP_WARNING
+    gaps = risk.gate_coverage_gaps(p)
+    if gaps:
+        print(f"  ⚠️  {GATE_GAP_WARNING.format(files=', '.join(gaps))}.")
+    for area, checks in risk.preset_check_drift(p).items():
+        print(f"  ⚠️  A newer stack preset adds checks to '{area}': {', '.join(checks)} — add them by merge request "
+              "(code-owner also needs owners).")
 
 
 def cmd_risk_sync(args) -> int:
