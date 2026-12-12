@@ -214,3 +214,37 @@ def test_the_copy_written_by_init_runs_standalone(tmp_path):
             "assert c.risk.__name__ == 'avflow_risk', c.risk.__name__; print(c.risk.preset_names.__name__)")
     r = sp.run([sys.executable, "-I", "-c", code], cwd=tmp_path, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
+
+
+def test_gate_file_changes_are_named():
+    code, out = World(files=["src/a.py", ".gitlab-ci.avflow.yml", "ci/avflow_risk.py"]).run()
+    line = next(l for l in out.splitlines() if l.startswith("Gate files:"))
+    assert ".gitlab-ci.avflow.yml" in line and "ci/avflow_risk.py" in line and "src/a.py" not in line
+
+
+def test_no_gate_line_for_ordinary_changes():
+    _, out = World(files=["README.md"]).run()
+    assert not any(l.startswith("Gate files:") for l in out.splitlines())
+
+
+@pytest.mark.parametrize("source,text", [("target", "gate script from develop"),
+                                         ("branch", "gate script from this branch (develop has none yet)"),
+                                         ("branch-unverified", "gate script from this branch (could not fetch develop)")])
+def test_header_says_where_the_gate_script_came_from(source, text):
+    w = World()
+    w.env["AVFLOW_GATE_SCRIPT"] = source
+    assert text in w.run()[1].splitlines()[0]
+
+
+def test_header_silent_without_or_with_unknown_gate_script_source():
+    assert "gate script" not in World().run()[1].splitlines()[0]
+    w = World()
+    w.env["AVFLOW_GATE_SCRIPT"] = "bogus"
+    assert "gate script" not in w.run()[1].splitlines()[0]
+
+
+def test_code_owner_without_owners_is_unknown_and_blocks_in_fail_mode():
+    w = World(gate="fail", files=[".gitlab-ci.yml"])
+    w.profile = '[ci]\ngate = "fail"\n[[risk.area]]\nname = "Build and CI"\npaths = [".gitlab-ci.yml"]\nchecks = ["code-owner"]'
+    code, out = w.run()
+    assert code == 1 and "Build and CI: no owners in the profile on develop" in out
