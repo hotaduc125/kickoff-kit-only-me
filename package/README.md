@@ -88,7 +88,7 @@ Manual alternative: `uv tool install <wheel or package>` then `avflow setup`.
 | `avflow risk check` · `files <paths…> [--area <name>]` · `sync` · `suggest` | The project's risk profile (`.avflow/project.toml`): validate it; show which areas and checks apply to files; regenerate the CODEOWNERS block and the CI copy; propose paths from profile gaps (read-only) |
 | `avflow release-notes --from <tag>` | Release notes and acceptance checklist from the tickets referenced by the commits, marked with their risk areas |
 | `avflow usage` | Context size per session (orchestrator), subagent calls with their models and daily totals for this machine, from the context monitor |
-| `avflow report --project <id>` | Weekly PM report (read-only): progress per release, tickets over estimate, reopened tickets, the risk of the reviewed changes (high-risk share, areas found only at review, profile gaps), merge-request flow |
+| `avflow report --project <id>` | Weekly PM report (read-only): progress per release, tickets over estimate, reopened tickets, the risk of the reviewed changes (high-risk share, areas found only at review, profile gaps), merge-request flow, and merged MRs that changed the avflow gate or the pipeline |
 | `avflow uninstall` | Remove the configuration, token and MCP registration (keeps Superpowers) |
 
 ## The eleven ticket tools

@@ -3,7 +3,33 @@
 What changed in each avflow release, newest first. Why things changed is in `docs/decisions.md`; releases before
 3.0.0 are described there by version.
 
-## 3.1.0 — unreleased
+## 3.2.0 — unreleased
+
+The CI gate's own files. Upgrading: `avflow update`, then in each project repository run `avflow init --update-ci` on a
+branch and merge the result (`avflow update` does not change project repositories). Run `avflow risk check`: it names
+the change to the *Build and CI* checks (`code-owner`) and the owners to set. Until a project runs `--update-ci`, its
+pipeline keeps the old job, which runs the script from the merge request's own branch.
+
+### Changed
+
+- **The CI job runs the target branch's copy of the gate.** `avflow-risk-check` fetches the target branch and runs its
+  `ci/avflow_risk_check.py` and `ci/avflow_risk.py`, so a merge request that edits the gate script cannot pass itself.
+  If the target has no copy yet (the first merge request that adds avflow) the branch copy runs and the log says so; if
+  the fetch fails, the branch copy runs and the log says *could not fetch <target>*.
+- **Stack presets are version 2: *Build and CI* needs `code-owner`.** A person approves changes to the pipeline, the
+  profile, the avflow CI scripts and CODEOWNERS.
+- A `code-owner` check on an area **without owners** is now a warning (it was an error that stopped the ticket). In CI
+  such an area counts as *unknown* and blocks the merge when `[ci] gate = "fail"`.
+
+### Added
+
+- The job prints a `Gate files:` line when a merge request changes the pipeline, the profile, the avflow scripts or
+  CODEOWNERS, and where the gate script came from.
+- `avflow report` lists merged merge requests that changed those gate files, so the PM sees them after the fact.
+- `avflow init` and `avflow risk check` warn when the profile does not cover the gate files, when `code-owner` areas
+  have no owners, and (risk check) when a profile written from preset v1 lacks the *Build and CI* `code-owner` check.
+
+## 3.1.0 — Dec 11, 2026
 
 PM-only skills. Upgrading: `avflow update` (the PM releases with `--pm-publish-to`, see below). Nothing to do in project
 repositories; a project `CLAUDE.md` written by an older `avflow init` still names `avflow:triage` and

@@ -5,6 +5,24 @@ Newest decisions first. Add an entry whenever a session decides something (date 
 
 ---
 
+## The CI gate runs from the target branch; a person approves gate changes (Dec 11, 2026)
+
+The merge request pipeline ran `ci/avflow_risk_check.py` from the merge request's own branch, so a branch could edit the
+script (or the pipeline YAML, or the profile's `code-owner` rule) and pass its own gate. GitLab Free cannot enforce the
+YAML or CODEOWNERS, so the gate cannot be made tamper-proof there — the aim is: visible, and reported from the PM's machine.
+- *Decision:* the job fetches the target branch and runs the target's copies of both gate scripts; a person (code owner)
+  approves changes to the gate files (*Build and CI* gets `code-owner` in preset v2); the job prints a `Gate files:` line
+  and says where the script came from; `avflow report` lists merged MRs that changed gate files.
+- *Calls made while planning:*
+  - Gate-file globs: `.gitlab-ci.yml`, `.gitlab-ci.*.yml`, `.avflow/**`, `ci/avflow_*`, `CODEOWNERS`, `.gitlab/CODEOWNERS`, `docs/CODEOWNERS`.
+  - `code-owner` without owners is a **warning**, not a problem: a problem stops `start_ticket` for every ticket, and a
+    new project has no owners yet. In CI it counts as unknown and blocks in `fail` mode.
+  - Check drift (a preset-v1 profile lacking the new check) is reported also for profiles without stacks.
+  - The report uses the GitLab MR `/changes` API.
+  - A failed fetch of the target runs the branch copy marked *could not fetch*, instead of silently (controller ruling).
+- *Consequences:* every project must run `avflow init --update-ci` once; a profile with `code-owner` and no owners blocks
+  in `fail` mode until owners are set; GitLab's `/changes` can truncate very large MRs, so the report may miss a gate file there.
+
 ## PM-only skills in a private plugin, gated by GitHub access (Nov 30, 2026)
 
 The PM wants some skills used only by PMs. Redmine (memberships), GitLab (`access_level`), GitHub (collaborator

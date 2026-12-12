@@ -182,8 +182,20 @@ with *Pipelines must succeed* the merge is blocked. The job reads approvals, not
 GitLab API with **`AVFLOW_GITLAB_TOKEN`** (below); without it, those checks show as not verifiable. Works on GitLab Free
 and Premium; on Premium you can also turn on *Require approval from code owners*.
 
-Limits to know: the review note and the ticks cannot prove who wrote them (the human reviewer still looks), and a profile
-change in a merge request applies only after it is merged.
+**The gate script comes from the target branch.** The job fetches the merge request's target branch and runs that
+branch's `ci/avflow_risk_check.py` and `ci/avflow_risk.py`, so a merge request that edits the gate cannot pass itself.
+The log says where the script came from: the target branch; this branch because the target has no copy yet (the first
+merge request that adds avflow); or this branch because the fetch failed (*could not fetch <target>*) — in the last
+two cases the gate is not independent, look at the change by hand.
+
+**The `Gate files:` line.** When a merge request changes the pipeline (`.gitlab-ci*.yml`), the profile (`.avflow/`), the
+avflow CI scripts or CODEOWNERS, the log names those files. The *Build and CI* area (preset v2) requires `code-owner`, so
+a person approves them. That area needs `owners`: without them the check cannot be verified, `avflow risk check` warns,
+and with `gate = "fail"` the merge request is blocked.
+
+Limits to know: the review note and the ticks cannot prove who wrote them (the human reviewer still looks), a profile
+change in a merge request applies only after it is merged, and on GitLab Free nothing stops someone from editing the
+pipeline YAML itself — which is why gate changes are listed in the log and in the PM report.
 
 ## Writing tickets avflow can work with
 
@@ -400,7 +412,7 @@ rewrites only `.gitlab-ci.avflow.yml` and `ci/avflow_*.py`; do not edit those fi
 `avflow risk check` warn when they are out of date. An out-of-date `avflow-ready-for-test` job is the usual reason a
 ticket stays *In review* after its merge request is merged: the job's log in the `develop` pipeline says why.
 
-Then review `.avflow/project.toml` (areas, owners), run `avflow risk check` and `avflow risk sync`, fill in the TODOs in `CLAUDE.md` (build and test commands; test environments, languages and project skills), protect `main` and `develop` in GitLab (no direct push) and turn on *Pipelines must succeed* (Settings → Merge requests; `avflow init` cannot set it), check that the first merge request gets a pipeline, and set the CI/CD variables:
+Then review `.avflow/project.toml` (areas, **owners** — set `owners` for *Build and CI*, whose changes need a code owner), run `avflow risk check` and `avflow risk sync`, fill in the TODOs in `CLAUDE.md` (build and test commands; test environments, languages and project skills), protect `main` and `develop` in GitLab (no direct push) and turn on *Pipelines must succeed* (Settings → Merge requests; `avflow init` cannot set it), check that the first merge request gets a pipeline, and set the CI/CD variables:
 
 | Variable | Value |
 | --- | --- |
@@ -429,6 +441,14 @@ Two read-only commands turn tickets and merge requests into the documents a PM n
 `<identifier>` is the project's identifier in the ticket system — the short name in its URL (`…/projects/<identifier>`),
 not its display name; its number also works. An unknown project gives a message listing the projects your account can
 see. Set a default project once with `avflow config --edit` (`project` under `[tickets]`).
+
+When run inside the repository with `glab` signed in, the report also has a section **Changes to the avflow gate or
+the pipeline**: merged merge requests (up to 50 looked up) that changed the pipeline, the profile, the avflow CI scripts
+or CODEOWNERS, with the files each changed. Check there that a person approved each. Known limit: GitLab's `/changes` can truncate
+very large merge requests, so the report may miss a gate file in one, so for a large merge request check by hand.
+
+**Rollout of the target-branch gate:** after `avflow update`, each project runs `avflow init --update-ci` on a branch
+and merges the result; until then its pipeline still runs the script from the merge request's branch.
 
 The risk section reads the private notes avflow writes at start, plan and review, so it covers the tickets that reached
 `review_requirements` in the period. Areas found **only at review** mean the ticket and the plan missed a risk: improve
