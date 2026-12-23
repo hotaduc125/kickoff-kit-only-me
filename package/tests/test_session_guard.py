@@ -13,6 +13,7 @@ from avflow import session_guard as sg
 from avflow import setup_steps as st
 from avflow.config import GuardsConfig
 
+NOW = datetime(2026, 12, 11, 12, tzinfo=timezone.utc)
 START = "mcp__avflow-tickets__start_ticket"
 OK_RESPONSE = [{"type": "text", "text": json.dumps({"ticket": 12, "status": "In progress", "required_checks": []})}]
 
@@ -69,10 +70,30 @@ def test_rule_can_be_turned_off(tmp_path):
 
 
 def test_old_sessions_are_forgotten(tmp_path, cfg):
-    old = datetime.now(timezone.utc) - timedelta(days=30)
+    old = datetime.now(timezone.utc) - timedelta(days=61)
     sg.handle(post(START, {"ticket_id": 12}, OK_RESPONSE), cfg, tmp_path, now=old)
     sg.handle(post(START, {"ticket_id": 3}, OK_RESPONSE, session="s2"), cfg, tmp_path)
     assert sg.session_ticket(tmp_path, "s1") is None and sg.session_ticket(tmp_path, "s2") == "3"
+
+
+def test_start_is_recorded_with_transcript_and_all_tickets(tmp_path):
+    off = GuardsConfig(one_ticket_per_session=False)
+    for t in (11, 12):
+        p = {**post(START, {"ticket_id": t}, OK_RESPONSE), "transcript_path": "/x/s1.jsonl"}
+        assert sg.handle(p, off, tmp_path, NOW) == (0, None)
+    e = sg.load_state(tmp_path)["s1"]
+    assert e["ticket"] == "12" and e["tickets"] == ["11", "12"] and e["transcript_path"] == "/x/s1.jsonl"
+
+
+def test_sessions_are_kept_for_60_days(tmp_path, cfg):
+    sg.handle(post(START, {"ticket_id": 12}, OK_RESPONSE), cfg, tmp_path, NOW - timedelta(days=59))
+    sg.handle(post(START, {"ticket_id": 13}, OK_RESPONSE, session="s2"), cfg, tmp_path, NOW)
+    assert "s1" in sg.load_state(tmp_path)
+
+
+def test_old_entries_without_tickets_still_guard(tmp_path, cfg):
+    (tmp_path / "sessions.json").write_text(json.dumps({"s1": {"ticket": "12", "time": NOW.isoformat()}}))
+    assert sg.handle(pre(START, {"ticket_id": 13}), cfg, tmp_path, NOW)[0] == 2
 
 
 def test_unreadable_state_file_allows(tmp_path, cfg):
