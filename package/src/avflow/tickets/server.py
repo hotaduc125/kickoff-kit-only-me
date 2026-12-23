@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import MCPServer
 
+from .. import usage
 from ..config import HOME, Config, get_secret
 from .adapters import make_adapter
 from .audit import Audit
@@ -57,7 +58,7 @@ def build(tools: TicketTools) -> MCPServer:
     def review_requirements(ticket_id: int, merge_request_url: str, base: str | None = None) -> dict:
         return tools.review_requirements(ticket_id, merge_request_url, base)
 
-    @s.tool(description="After review_requirements: In progress → In review, with the MR link as a private note.")
+    @s.tool(description="After review_requirements: In progress → In review, with the MR link as a private note, and records a private usage note (counts only).")
     def submit_for_review(ticket_id: int, merge_request_url: str) -> dict:
         return tools.submit_for_review(ticket_id, merge_request_url)
 
@@ -72,7 +73,8 @@ def make_tools(cfg: Config | None = None) -> TicketTools:
     cfg = cfg or Config.load()
     t = cfg.tickets
     adapter = make_adapter(t, get_secret(t.provider, t.url))
-    return TicketTools(adapter, Audit(HOME / "audit.log"), t.mr_url_prefix)
+    recorder = usage.Recorder(HOME, cfg.workflow.protected_branches, cfg.guards.one_ticket_per_session)
+    return TicketTools(adapter, Audit(HOME / "audit.log"), t.mr_url_prefix, usage=recorder)
 
 
 def main() -> None:

@@ -61,6 +61,20 @@ def test_not_a_repository(tmp_path):
         r.changed_files("develop")
 
 
+def test_mr_source_and_current_branch():
+    def runner(cmd, interactive=False):
+        if cmd[0] == "glab":
+            return 0, json.dumps({"target_branch": "develop", "source_branch": "feature/12"})
+        return 0, "feature/12\n"
+    r = GitRepo("/x", runner=runner)
+    url = "https://gitlab.enclave.vn/shop/app/-/merge_requests/87"
+    assert r.mr_source(url) == "feature/12" and r.current_branch() == "feature/12"
+    bad = GitRepo("/x", runner=lambda cmd, interactive=False: (1, "boom"))
+    assert bad.mr_source(url) is None and bad.current_branch() is None
+    assert GitRepo("/x", runner=lambda cmd, interactive=False: (0, "HEAD\n")).current_branch() is None
+    assert GitRepo("/x", runner=lambda cmd, interactive=False: (0, "not json")).mr_source(url) is None
+
+
 def test_mr_target_and_note_use_glab_with_the_mr_host_and_project():
     calls = []
 

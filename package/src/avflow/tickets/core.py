@@ -1,9 +1,11 @@
 """The eleven team tools. Rules are enforced here, identically for every ticket system."""
 from __future__ import annotations
 
+import json
 import re
+from datetime import datetime, timezone
 
-from .. import risk
+from .. import risk, usage as usage_mod
 from .adapters.base import AdapterError
 from .audit import Audit
 from .repo import GitRepo, RepoError
@@ -20,9 +22,10 @@ class ToolError(Exception):
 
 
 class TicketTools:
-    def __init__(self, adapter, audit: Audit, mr_url_prefix: str = "", repo=None):
+    def __init__(self, adapter, audit: Audit, mr_url_prefix: str = "", repo=None, usage=None):
         self.a, self.audit, self.mr_prefix = adapter, audit, mr_url_prefix
         self.repo = repo if repo is not None else GitRepo()
+        self.usage = usage
 
     def _run(self, tool, tid, fn):
         try:
@@ -259,9 +262,36 @@ class TicketTools:
             if "review" not in prior["stages"]:
                 raise ToolError("Run review_requirements for this merge request first: it lists the checks the change needs.")
             self.a.set_status(ticket_id, "in_review", f"Merge request opened: {url}")
-            return {"ticket": ticket_id, "status": self.a.cfg.status_in_review, "merge_request": url,
-                    "required_checks": prior["checks"]}
+            result = {"ticket": ticket_id, "status": self.a.cfg.status_in_review, "merge_request": url,
+                      "required_checks": prior["checks"]}
+            if self.usage is not None:
+                result["usage"] = self._record_usage(ticket_id, url)
+            return result
         return self._run("submit_for_review", ticket_id, fn)
+
+    def _record_usage(self, ticket_id, url) -> str:
+        """Write the private usage note (counts only). Never raises: usage must not block the submit."""
+        try:
+            journals = self.a.avflow_journals(ticket_id)
+            started = None
+            for j in journals:
+                first = (j.get("notes") or "").split("\n", 1)[0]
+                if not first.startswith(REQUIRED):
+                    continue
+                try:
+                    d = json.loads(first[len(REQUIRED):])
+                except ValueError:
+                    continue
+                if isinstance(d, dict) and d.get("stage") == "start":
+                    started = usage_mod._time(j.get("created_on"))
+                    break
+            previous = risk.usage_from_notes([j.get("notes") or "" for j in journals])
+            branch = self.repo.mr_source(url) or self.repo.current_branch()
+            note = self.usage.note(ticket_id, started, datetime.now(timezone.utc), branch, previous)
+            self.a.add_private_note(ticket_id, note)
+            return "recorded"
+        except Exception as e:  # noqa: BLE001 - usage never blocks or fails the submit
+            return f"not recorded: {e}"
 
     def create_bug_draft(self, project, subject, description, related_ticket_id=None):
         def fn():

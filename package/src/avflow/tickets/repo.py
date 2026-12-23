@@ -80,18 +80,30 @@ class GitRepo:
             raise RepoError("Only GitLab merge requests are supported (…/-/merge_requests/<n>).")
         return m.group(1), m.group(2), m.group(3)
 
-    def mr_target(self, url: str) -> str | None:
+    def _mr(self, url: str) -> dict | None:
+        """The merge request as GitLab describes it, or None on any problem (never raises)."""
         try:
             host, path, iid = self._gitlab(url)
-        except RepoError:
+            code, out = self.run(["glab", "api", "--hostname", host, f"projects/{quote(path, safe='')}/merge_requests/{iid}"])
+            if code != 0:
+                return None
+            d = json.loads(out)
+        except (RepoError, ValueError, AttributeError, OSError):
             return None
-        code, out = self.run(["glab", "api", "--hostname", host, f"projects/{quote(path, safe='')}/merge_requests/{iid}"])
-        if code != 0:
-            return None
+        return d if isinstance(d, dict) else None
+
+    def mr_target(self, url: str) -> str | None:
+        return (self._mr(url) or {}).get("target_branch") or None
+
+    def mr_source(self, url: str) -> str | None:
+        return (self._mr(url) or {}).get("source_branch") or None
+
+    def current_branch(self) -> str | None:
         try:
-            return json.loads(out).get("target_branch") or None
-        except (ValueError, AttributeError):
+            b = self._git("rev-parse", "--abbrev-ref", "HEAD").strip()
+        except (RepoError, OSError):
             return None
+        return None if b in ("", "HEAD") else b
 
     def post_mr_note(self, url: str, text: str) -> None:
         host, path, iid = self._gitlab(url)
