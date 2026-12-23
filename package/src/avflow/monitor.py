@@ -17,13 +17,15 @@ from pathlib import Path
 TAIL_BYTES = 4 * 1024 * 1024
 
 
-def last_usage(transcript: str | None) -> tuple[int | None, str | None]:
-    """(context tokens, model) of the latest assistant reply in a Claude Code JSONL transcript."""
+def tail_facts(transcript: str | None) -> dict:
+    """Facts from the tail of a Claude Code JSONL transcript, in one reversed pass: context tokens and model of the
+    latest reply with usage, and the git branch of the latest entry that names one. Missing or unreadable: all None."""
+    facts = {"tokens": None, "model": None, "branch": None}
     if not transcript:
-        return None, None
+        return facts
     p = Path(transcript)
     if not p.exists():
-        return None, None
+        return facts
     try:
         with p.open("rb") as f:
             f.seek(0, os.SEEK_END)
@@ -31,18 +33,34 @@ def last_usage(transcript: str | None) -> tuple[int | None, str | None]:
             f.seek(max(0, size - TAIL_BYTES))
             lines = f.read().decode("utf-8", errors="replace").splitlines()
     except OSError:
-        return None, None
+        return facts
+    have_usage = False
     for line in reversed(lines):
         try:
             entry = json.loads(line)
         except ValueError:
             continue
-        msg = entry.get("message") if isinstance(entry, dict) else None
-        usage = (msg or {}).get("usage") if isinstance(msg, dict) else None
-        if usage:
-            total = sum(int(usage.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
-            return total, msg.get("model")
-    return None, None
+        if not isinstance(entry, dict):
+            continue
+        if facts["branch"] is None and isinstance(entry.get("gitBranch"), str) and entry["gitBranch"]:
+            facts["branch"] = entry["gitBranch"]
+        if not have_usage:
+            msg = entry.get("message")
+            usage = msg.get("usage") if isinstance(msg, dict) else None
+            if usage:
+                facts["tokens"] = sum(int(usage.get(k) or 0) for k in
+                                      ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+                facts["model"] = msg.get("model")
+                have_usage = True
+        if have_usage and facts["branch"] is not None:
+            break
+    return facts
+
+
+def last_usage(transcript: str | None) -> tuple[int | None, str | None]:
+    """(context tokens, model) of the latest assistant reply in a Claude Code JSONL transcript."""
+    facts = tail_facts(transcript)
+    return facts["tokens"], facts["model"]
 
 
 def level(tokens: int | None, warn: int, critical: int) -> str:
@@ -70,12 +88,15 @@ def handle(payload: dict, cfg, home: Path, now: datetime | None = None) -> tuple
     if event in ("SubagentStart", "SubagentStop"):
         tokens, model = last_usage(payload.get("agent_transcript_path")) if event == "SubagentStop" else (None, None)
         log(home, {**base, "agent": payload.get("agent_type") or "subagent", "agent_id": payload.get("agent_id"),
-                   "model": model, "context_tokens": tokens, "level": level(tokens, warn, critical)})
+                   "model": model, "context_tokens": tokens, "level": level(tokens, warn, critical),
+                   "transcript": payload.get("agent_transcript_path")})
         return 0, None
 
-    tokens, model = last_usage(payload.get("transcript_path"))
+    facts = tail_facts(payload.get("transcript_path"))
+    tokens, model = facts["tokens"], facts["model"]
     lv = level(tokens, warn, critical)
-    log(home, {**base, "agent": "main", "model": model, "context_tokens": tokens, "level": lv})
+    log(home, {**base, "agent": "main", "model": model, "context_tokens": tokens, "level": lv,
+               "transcript": payload.get("transcript_path"), "branch": facts["branch"]})
     if event != "UserPromptSubmit" or lv in ("ok", "unknown"):
         return 0, None
     k = f"{tokens // 1000}k"
