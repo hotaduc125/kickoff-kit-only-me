@@ -34,9 +34,9 @@ class Scan:
 
 
 def clean_name(v, limit: int = 100) -> str:
-    """A name taken from a transcript or meta file, made safe for a code-written note: no control characters
+    """A name taken from a transcript or meta file, made safe for a code-written note: no control characters or line separators
     (a newline could start a forged '[avflow] required' line), no '|' (breaks tables), capped length."""
-    return re.sub(r"[\x00-\x1f\x7f]", "", str(v)).replace("|", "/")[:limit]
+    return re.sub("[\x00-\x1f\x7f-\x9f\u2028\u2029]", "", str(v)).replace("|", "/")[:limit]
 
 
 def _time(s) -> datetime | None:

@@ -35,7 +35,7 @@ layout; a re-submit recounts and carries forward sessions whose transcript is go
   Known limit: a carried-forward session has no ids stored, so a later resumed copy of it can be counted again.
 - Timestamps without a time zone are read as UTC.
 - Names taken from a transcript or meta file (skill, slash command, subagent type, model) are sanitised at capture:
-  control characters dropped, `|` replaced, length capped at 100. Without it a skill name holding a newline could put a
+  control characters and line separators dropped (C0, DEL, C1, U+2028/2029: `splitlines()` breaks on them), `|` replaced, length capped at 100. Without it a skill name holding a newline could put a
   forged `[avflow] required` line into the code-written note.
 - Entries marked `isSidechain` are skipped in the main transcript scan (subagent turns are read from their own files).
 - `risk.required_from_notes` / `usage_from_notes` skip malformed notes instead of raising (this also hardens the CI
