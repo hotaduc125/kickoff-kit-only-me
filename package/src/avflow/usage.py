@@ -291,3 +291,136 @@ def count(main: Scan, subagents: list[tuple[str, Scan]], log_lines: list[dict], 
             peak = max(peak, ctx)
     return {"tokens": tokens, "skills": {n: ", ".join(sorted(r)) for n, r in roles.items()},
             "questions": questions, "hits": hits, "peak": peak}
+
+
+# --- the note: totals, carry-forward, rendering -----------------------------------------------------------------------
+
+_FIELDS = ("in", "out", "cr", "cc")
+
+
+def _num(v) -> int:
+    return v if isinstance(v, int) and not isinstance(v, bool) else 0
+
+
+def aggregate(per_session: dict[str, dict]) -> dict:
+    tokens: dict[str, dict] = {}
+    roles: dict[str, set[str]] = {}
+    questions = 0
+    hits = {"warn": 0, "critical": 0}
+    peak = 0
+    for e in per_session.values():
+        for key, t in (e.get("tokens") or {}).items():
+            k = tokens.setdefault(key, {"in": 0, "out": 0, "cr": 0, "cc": 0, "replies": 0})
+            for f in (*_FIELDS, "replies"):
+                k[f] += _num(t.get(f))
+        for name, r in (e.get("skills") or {}).items():
+            roles.setdefault(name, set()).update(x.strip() for x in str(r).split(",") if x.strip())
+        questions += _num(e.get("questions"))
+        for h in hits:
+            hits[h] += _num((e.get("hits") or {}).get(h))
+        peak = max(peak, _num(e.get("peak")))
+    return {"tokens": tokens, "skills": {n: ", ".join(sorted(r)) for n, r in roles.items()},
+            "questions": questions, "hits": hits, "peak": peak}
+
+
+def _valid_entry(e) -> bool:
+    return (isinstance(e, dict) and isinstance(e.get("tokens", {}), dict) and isinstance(e.get("skills", {}), dict)
+            and isinstance(e.get("hits", {}), dict)
+            and all(isinstance(t, dict) for t in e.get("tokens", {}).values()))
+
+
+def _dedup(sc: Scan, seen: set[str]) -> Scan:
+    fresh = {i: r for i, r in sc.replies.items() if i not in seen}
+    seen.update(sc.replies)
+    return Scan(sc.readable, fresh, sc.starts, sc.skills, sc.questions)
+
+
+def build(ticket: int, started: datetime | None, until: datetime, branch: str | None, previous: dict | None,
+          home: Path, protected: list[str], shared_sessions: bool, version: str) -> dict:
+    from . import session_guard
+    home = Path(home)
+    prev = previous.get("per_session") if isinstance(previous, dict) else None
+    prev = {k: v for k, v in prev.items() if isinstance(k, str) and _valid_entry(v)} if isinstance(prev, dict) else {}
+    log = read_log(home)
+    links = link_sessions(str(ticket), session_guard.load_state(home), log, branch, protected, started)
+    per_session: dict[str, dict] = {}
+    seen: set[str] = set()
+    not_counted = carried = 0
+    incomplete = False
+    for sid in sorted(links):
+        link = links[sid]
+        main = link.get("transcript")
+        sc = scan(main) if isinstance(main, str) and main else None
+        if sc is None or not sc.readable:
+            if sid in prev:
+                per_session[sid] = prev[sid]
+                carried += 1
+            else:
+                not_counted += 1
+            continue
+        subs: list[tuple[str, Scan]] = []
+        for role, p in subagent_files(Path(main), link.get("subagents") or []):
+            s = scan(p)
+            if not s.readable:
+                incomplete = True
+            subs.append((role, s))
+        main_scan = _dedup(sc, seen)
+        subs = [(role, _dedup(s, seen)) for role, s in subs]
+        lines = [e for e in log if isinstance(e, dict) and e.get("session") == sid]
+        got = count(main_scan, subs, lines, str(ticket), started, until)
+        per_session[sid] = {"via": link["via"], **got}
+    for sid, entry in prev.items():
+        if sid not in links:
+            per_session[sid] = entry
+            carried += 1
+    total = aggregate(per_session)
+    return {"v": 1, "avflow": version, "sessions": len(per_session),
+            "linked": {"start_ticket": sum(1 for x in links.values() if x["via"] == "start_ticket"),
+                       "branch": sum(1 for x in links.values() if x["via"] == "branch")},
+            "not_counted": not_counted, "carried": carried, "incomplete": incomplete or not_counted > 0,
+            "shared_sessions": bool(shared_sessions), "tokens": total["tokens"], "skills": total["skills"],
+            "questions": total["questions"], "hits": total["hits"], "peak_context": total["peak"],
+            "per_session": per_session}
+
+
+def render(data: dict) -> str:
+    from . import risk
+    first = risk.USAGE + json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    lines = [first, "### avflow — usage for this ticket (counts only)", "",
+             "| Role | Model | Input | Output | Cache read | Cache write | Replies |", "|---|---|---|---|---|---|---|"]
+    rows = sorted(data.get("tokens", {}).items(), key=lambda kv: -(_num(kv[1].get("in")) + _num(kv[1].get("out"))
+                                                                  + _num(kv[1].get("cr")) + _num(kv[1].get("cc"))))
+    for key, t in rows:
+        role, _, model = key.partition("|")
+        lines.append(f"| {role} | {model or '(unknown)'} | {t.get('in', 0)} | {t.get('out', 0)} | {t.get('cr', 0)} "
+                     f"| {t.get('cc', 0)} | {t.get('replies', 0)} |")
+    lines.append("")
+    n = data.get("sessions", 0)
+    s = f"Sessions: {n} counted"
+    if data.get("not_counted"):
+        s += f", {data['not_counted']} not counted (transcript not found)"
+    if data.get("carried"):
+        s += f", {data['carried']} carried from the previous note"
+    lines.append(s + ".")
+    if data.get("shared_sessions"):
+        lines.append("Sessions may hold other tickets; only this ticket's part is counted.")
+    skills = data.get("skills") or {}
+    lines.append("Skills: " + (", ".join(f"{k} ({v})" for k, v in sorted(skills.items())) if skills else "none") + ".")
+    hits = data.get("hits") or {}
+    lines.append(f"Questions to the person: {data.get('questions', 0)}. Context warnings: {hits.get('warn', 0)}, "
+                 f"critical: {hits.get('critical', 0)}. Peak context: {data.get('peak_context', 0)} tokens.")
+    if data.get("incomplete"):
+        lines.append("Incomplete: some transcripts could not be read, so the totals may be low.")
+    return "\n".join(lines) + "\n"
+
+
+class Recorder:
+    def __init__(self, home: Path, protected: list[str], one_ticket_per_session: bool, version: str | None = None):
+        if version is None:
+            from . import __version__ as version
+        self.home, self.protected, self.one, self.version = Path(home), protected, one_ticket_per_session, version
+
+    def note(self, ticket: int, started: datetime | None, until: datetime, branch: str | None,
+             previous: dict | None) -> str:
+        return render(build(ticket, started, until, branch, previous, self.home, self.protected,
+                            not self.one, self.version))

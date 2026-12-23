@@ -1,6 +1,8 @@
+import json
 from datetime import datetime, timedelta, timezone
 
-from avflow import usage
+from avflow import risk, usage
+import pytest
 from fake_transcript import command, reply, result, tool, write_session
 
 T0 = datetime(2026, 12, 11, 9, tzinfo=timezone.utc)
@@ -143,3 +145,88 @@ def test_count_keeps_only_the_tickets_part(tmp_path):
     assert c["tokens"]["avflow-reviewer|claude-opus-x"]["replies"] == 1
     assert c["skills"] == {"avflow:workflow": "main"} and c["hits"] == {"warn": 1, "critical": 0} and c["peak"] == 160000
     assert c["questions"] == 0
+
+
+# --- the note ---------------------------------------------------------------------------------------------------------
+
+@pytest.fixture
+def home(tmp_path):
+    user = {"type": "user", "timestamp": at(0).isoformat().replace("+00:00", "Z"),
+            "message": {"role": "user", "content": "hi there"}}
+    main = write_session(tmp_path / "projects", "s1", [
+        user, reply("m1", at(1), inp=10, out=2, tools=[tool("a", "mcp__avflow-tickets__start_ticket", ticket_id=12)]),
+        result("a", '{"required_checks": []}')])
+    (tmp_path / "sessions.json").write_text(json.dumps({"s1": {
+        "ticket": "12", "tickets": ["12"], "time": at(1).isoformat(), "transcript_path": str(main)}}))
+    (tmp_path / "usage.log").write_text(json.dumps({
+        "time": at(2).isoformat(), "session": "s1", "agent": "main", "event": "UserPromptSubmit",
+        "level": "ok", "transcript": str(main)}) + "\n")
+    return tmp_path
+
+
+def test_note_round_trips_through_the_parser(home):
+    text = usage.Recorder(home, ["develop"], True, "3.2.0").note(12, at(0), at(60), "feature/12", None)
+    d = risk.usage_from_notes([text])
+    assert d["v"] == 1 and d["avflow"] == "3.2.0" and d["sessions"] == 1 and d["linked"] == {"start_ticket": 1, "branch": 0}
+    assert d["incomplete"] is False and d["shared_sessions"] is False and "main|claude-sonnet-x" in d["tokens"]
+    assert text.splitlines()[1] == "### avflow — usage for this ticket (counts only)"
+
+
+def test_linked_session_without_transcript_is_not_counted(home):
+    (home / "sessions.json").write_text(json.dumps({"s1": {"ticket": "12", "time": at(0).isoformat(),
+                                                           "transcript_path": str(home / "gone.jsonl")}}))
+    d = usage.build(12, at(0), at(60), None, None, home, [], True, "3.2.0")
+    assert d["not_counted"] == 1 and d["incomplete"] is True and d["shared_sessions"] is True and d["per_session"] == {}
+
+
+def test_resubmit_carries_forward_sessions_that_are_gone(home):
+    prev = {"v": 1, "per_session": {"old": {"via": "branch", "tokens": {"main|m": {"in": 5, "out": 1, "cr": 0, "cc": 0, "replies": 1}},
+                                            "skills": {}, "questions": 0, "hits": {"warn": 0, "critical": 0}, "peak": 0}}}
+    d = usage.build(12, at(0), at(60), None, prev, home, [], False, "3.2.0")
+    assert "old" in d["per_session"] and d["carried"] == 1 and d["tokens"]["main|m"]["in"] == 5
+
+
+def test_note_holds_no_paths_or_content(home):
+    text = usage.Recorder(home, [], True, "3.2.0").note(12, at(0), at(60), None, None)
+    assert str(home) not in text and "hi there" not in text        # the fixture's user message text
+
+
+def test_unreadable_transcript_keeps_the_previous_entry(home):
+    (home / "sessions.json").write_text(json.dumps({"s1": {"ticket": "12", "time": at(0).isoformat(),
+                                                           "transcript_path": str(home / "gone.jsonl")}}))
+    entry = {"via": "start_ticket", "tokens": {"main|m": {"in": 3, "out": 1, "cr": 0, "cc": 0, "replies": 1}},
+             "skills": {}, "questions": 0, "hits": {"warn": 0, "critical": 0}, "peak": 0}
+    d = usage.build(12, at(0), at(60), None, {"per_session": {"s1": entry}}, home, [], True, "3.2.0")
+    assert d["carried"] == 1 and d["not_counted"] == 0 and d["incomplete"] is False and d["tokens"]["main|m"]["in"] == 3
+
+
+def test_a_message_copied_into_a_resumed_session_counts_once(home):
+    main2 = write_session(home / "projects", "s2", [reply("m1", at(1), inp=10, out=2), reply("m9", at(3), inp=1, out=1)])
+    sessions = json.loads((home / "sessions.json").read_text())
+    sessions["s2"] = {"ticket": "12", "time": at(3).isoformat(), "transcript_path": str(main2)}
+    (home / "sessions.json").write_text(json.dumps(sessions))
+    d = usage.build(12, at(0), at(60), None, None, home, [], True, "3.2.0")
+    assert d["tokens"]["main|claude-sonnet-x"]["replies"] == 2 and d["tokens"]["main|claude-sonnet-x"]["in"] == 11
+
+
+def test_malformed_previous_is_ignored(home):
+    for prev in ({"per_session": []}, {"per_session": {"x": 5}}, {"per_session": None}, []):
+        d = usage.build(12, at(0), at(60), None, prev, home, [], True, "3.2.0")
+        assert d["sessions"] == 1 and d["carried"] == 0
+
+
+def test_aggregate_merges():
+    a = {"tokens": {"main|m": {"in": 1, "out": 2, "cr": 3, "cc": 4, "replies": 1}}, "skills": {"x": "main"},
+         "questions": 1, "hits": {"warn": 1, "critical": 0}, "peak": 5}
+    b = {"tokens": {"main|m": {"in": 1, "out": 0, "cr": 0, "cc": 0, "replies": 1}}, "skills": {"x": "qa"},
+         "questions": 2, "hits": {"warn": 0, "critical": 2}, "peak": 9}
+    t = usage.aggregate({"a": a, "b": b})
+    assert t["tokens"]["main|m"] == {"in": 2, "out": 2, "cr": 3, "cc": 4, "replies": 2}
+    assert t["skills"] == {"x": "main, qa"} and t["questions"] == 3 and t["hits"] == {"warn": 1, "critical": 2} and t["peak"] == 9
+
+
+def test_render_shows_table_and_flags(home):
+    text = usage.Recorder(home, [], False, "3.2.0").note(12, at(0), at(60), None, None)
+    assert "| Role | Model | Input | Output | Cache read | Cache write | Replies |" in text
+    assert "| main | claude-sonnet-x | 10 | 2 | 0 | 0 | 1 |" in text
+    assert "other tickets" in text
