@@ -1,4 +1,5 @@
 """The project's risk profile (.avflow/project.toml): validation, path matching, required checks."""
+import json
 from datetime import date
 
 import pytest
@@ -218,3 +219,20 @@ def test_gate_coverage_gaps_when_build_and_ci_is_narrowed_or_removed():
     assert risk.gate_coverage_gaps(risk.parse(narrowed)) == [".gitlab-ci.avflow.yml", ".avflow/project.toml",
                                                              "ci/avflow_risk_check.py", "ci/avflow_risk.py", "CODEOWNERS"]
     assert risk.gate_coverage_gaps(risk.parse("")) == list(risk.GATE_SAMPLES)
+
+
+# ---------- the usage note ([avflow] usage {...}, private, written by code only)
+def test_usage_from_notes_takes_the_latest_valid_note():
+    old = risk.USAGE + json.dumps({"v": 1, "sessions": 1}) + "\n### table"
+    new = risk.USAGE + json.dumps({"v": 1, "sessions": 2})
+    assert risk.usage_from_notes([old, "plain", risk.USAGE + "{broken", new])["sessions"] == 2
+    assert risk.usage_from_notes([risk.USAGE + "[1, 2]"]) is None and risk.usage_from_notes([]) is None
+
+
+def test_usage_lines_are_not_marker_fields():
+    note = risk.USAGE + json.dumps({"v": 1, "skills": {"x risk-area=Payments": "main", "hotspot=src/a.cs": "main"}})
+    assert risk.marker_fields([note]) == {"risk_areas": []}
+
+
+def test_usage_notes_do_not_count_as_required_stages():
+    assert risk.required_from_notes([risk.USAGE + json.dumps({"v": 1})])["stages"] == []

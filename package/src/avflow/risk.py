@@ -20,6 +20,7 @@ else:  # pragma: no cover
 PROFILE = Path(".avflow") / "project.toml"
 MARKER = "[avflow]"                  # private ticket notes written by avflow's tools start their first line with it
 REQUIRED = MARKER + " required "     # … followed by JSON: {"stage", "areas", "checks", "gaps"}
+USAGE = MARKER + " usage "           # … followed by JSON: {"v": 1, …} (per-ticket usage counts, see usage.py)
 GATES = ("report", "fail")
 OTHER = "Other high risk"
 NONE = "None"
@@ -134,13 +135,29 @@ def marker_fields(private_notes: list[str]) -> dict:
         if MARKER not in (text or ""):
             continue
         line = next((l for l in text.splitlines() if l.strip().startswith(MARKER)), "")
-        if line.startswith(REQUIRED):
+        if line.startswith(REQUIRED) or line.startswith(USAGE):
             continue
         for k, v in re.findall(r"(risk-area|hotspot)=([^·\s]+)", line):
             if k == "risk-area":
                 out["risk_areas"].append(v.replace("_", " "))
             else:
                 out["hotspot"] = None if v in ("none", "-") else v
+    return out
+
+
+def usage_from_notes(private_notes: list[str]) -> dict | None:
+    """The JSON of the LATEST private '[avflow] usage {…}' note (first line) that parses to a dict with "v"; None when none."""
+    out = None
+    for text in private_notes or []:
+        first = (text or "").split("\n", 1)[0]
+        if not first.startswith(USAGE):
+            continue
+        try:
+            d = json.loads(first[len(USAGE):])
+        except ValueError:
+            continue
+        if isinstance(d, dict) and "v" in d:
+            out = d
     return out
 
 
