@@ -15,6 +15,7 @@ from urllib.parse import quote
 
 from . import risk
 from . import setup_steps as st
+from .usage import _time
 
 BUCKETS = ["New / Ready", "In progress", "In review", "Ready for test", "Done"]
 
@@ -124,6 +125,80 @@ def risk_section(s: dict) -> list[str]:
     return lines
 
 
+def _status_changes(journals) -> list[tuple[datetime, str, str]]:
+    """(time, old status id, new status id) of every readable status change, oldest first."""
+    out = []
+    for j in journals if isinstance(journals, list) else []:
+        if not isinstance(j, dict):
+            continue
+        when = _time(j.get("created_on"))
+        details = j.get("details")
+        if when is None or not isinstance(details, list):
+            continue
+        for d in details:
+            if isinstance(d, dict) and d.get("name") == "status_id":
+                out.append((when, str(d.get("old_value")), str(d.get("new_value"))))
+    return sorted(out, key=lambda c: c[0])
+
+
+def delivery(journals_by_issue: dict, statuses: list[dict], cfg, since: datetime) -> dict:
+    """Lead times, review round trips and plan stops of the tickets that reached In review or Ready for test in the period.
+
+    Hours run from the first change to In progress to the first change to In review / Ready for test. Round trips
+    (In review back to In progress) and plan stops count over the ticket's whole history. Never raises on odd journals.
+    """
+    names = {}
+    for s in statuses or []:
+        if isinstance(s, dict) and s.get("id") is not None and isinstance(s.get("name"), str):
+            names[str(s["id"])] = s["name"].lower()
+    prog, rev, test = (str(n).lower() for n in (cfg.status_in_progress, cfg.status_in_review, cfg.status_ready_for_test))
+    out: dict = {"tickets": [], "to_review": {}, "to_test": {}, "round_trips": {}, "plan_stops": {}}
+    for iid in sorted(k for k in journals_by_issue if isinstance(k, int)):
+        journals = journals_by_issue[iid]
+        changes = [(w, names.get(o), names.get(n)) for w, o, n in _status_changes(journals)]
+        if not any(n in (rev, test) and w >= since for w, _, n in changes):
+            continue
+        out["tickets"].append(iid)
+        start = next((w for w, _, n in changes if n == prog), None)
+        for key, target in (("to_review", rev), ("to_test", test)):
+            end = next((w for w, _, n in changes if n == target), None)
+            if start and end and end >= start:
+                out[key][iid] = round((end - start).total_seconds() / 3600, 1)
+        trips = sum(1 for _, o, n in changes if o == rev and n == prog)
+        if trips:
+            out["round_trips"][iid] = trips
+        stops = 0
+        for j in journals if isinstance(journals, list) else []:
+            if not isinstance(j, dict) or not j.get("private_notes"):
+                continue
+            text = j.get("notes")
+            if not isinstance(text, str) or not text.startswith(risk.REQUIRED) or "Decision: STOP" not in text:
+                continue
+            if risk.required_from_notes([text.splitlines()[0]])["stages"] == ["plan"]:
+                stops += 1
+        if stops:
+            out["plan_stops"][iid] = stops
+    return out
+
+
+def _lead_line(label: str, hours: dict) -> str:
+    if not hours:
+        return f"- Lead time to {label}: —"
+    slowest = min(hours, key=lambda i: (-hours[i], i))
+    return f"- Lead time to {label}: median {statistics.median(hours.values()):.1f} h · slowest #{slowest} {hours[slowest]:.1f} h"
+
+
+def delivery_section(d: dict, reopened: list[int]) -> list[str]:
+    n = len(d["tickets"])
+    lines = [f"## Delivery ({n} ticket{'' if n == 1 else 's'} reached In review or Ready for test)", ""]
+    if not n:
+        return lines + ["- No ticket reached In review or Ready for test in the period."]
+    return lines + [_lead_line("In review", d["to_review"]), _lead_line("Ready for test", d["to_test"]),
+                    f"- Review round trips: {sum(d['round_trips'].values())} on {len(d['round_trips'])} tickets",
+                    f"- Plan stops: {sum(d['plan_stops'].values())} on {len(d['plan_stops'])} tickets",
+                    f"- Reopened: {len(reopened)}"]
+
+
 def _dt(s):
     if not s:
         return None
@@ -219,6 +294,8 @@ def build_report(adapter, cfg, project: str, days: int = 7, runner=st.run, now: 
     re_ids = reopened(journals, done_ids, since)
     lines += ["", f"## Reopened in the period ({len(re_ids)})", ""]
     lines += [f"- #{i}" for i in re_ids] or ["- none"]
+    deliv = delivery(journals, statuses, t, since)  # also used for the usage section
+    lines += ["", *delivery_section(deliv, re_ids)]
     lines += ["", *risk_section(risk_summary(journals, since))][:-1]
     g = gitlab_mrs(since, None, runner)
     lines += ["", "## Merge requests (GitLab)", ""]

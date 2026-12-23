@@ -427,3 +427,49 @@ def test_build_report_has_the_gate_section():
                                runner=_gate_runner({7: [{"new_path": ".gitlab-ci.yml", "old_path": ".gitlab-ci.yml"}]}, mrs),
                                now=datetime(2026, 11, 10, tzinfo=timezone.utc))
     assert "!7 Pipeline — `.gitlab-ci.yml`" in text
+
+
+# ---------- delivery
+STATUSES = [{"id": 2, "name": "Ready"}, {"id": 3, "name": "In progress"}, {"id": 4, "name": "In review"},
+            {"id": 5, "name": "Ready for test"}]
+
+
+def _st(when, old, new):
+    return {"created_on": when, "details": [{"name": "status_id", "old_value": str(old), "new_value": str(new)}]}
+
+
+def delivery_journals():
+    from avflow import risk
+    return {1: [_st("2026-11-04T08:00:00Z", 2, 3), _st("2026-11-05T08:00:00Z", 3, 4), _st("2026-11-05T12:00:00Z", 4, 3),
+                _st("2026-11-06T08:00:00Z", 3, 4), _st("2026-11-07T08:00:00Z", 4, 5),
+                {"created_on": "2026-11-04T09:00:00Z", "private_notes": True,
+                 "notes": risk.required_line("plan", {}, ["plan-confirmation"]) + "\nDecision: STOP — waiting"}],
+            2: [_st("2026-10-01T08:00:00Z", 2, 3), _st("2026-10-02T08:00:00Z", 3, 4)]}  # before the period
+
+
+def test_delivery_lead_times_round_trips_and_plan_stops():
+    d = report.delivery(delivery_journals(), STATUSES, CFG, SINCE)
+    assert d["tickets"] == [1] and d["to_review"] == {1: 24.0} and d["to_test"] == {1: 72.0}
+    assert d["round_trips"] == {1: 1} and d["plan_stops"] == {1: 1}
+
+
+def test_delivery_section_text():
+    text = "\n".join(report.delivery_section(report.delivery(delivery_journals(), STATUSES, CFG, SINCE), [7]))
+    assert "## Delivery (1 ticket reached In review or Ready for test)" in text
+    assert "Lead time to In review: median 24.0 h · slowest #1 24.0 h" in text and "Reopened: 1" in text
+    assert "Review round trips: 1 on 1 tickets" in text and "Plan stops: 1 on 1 tickets" in text
+
+
+def test_delivery_section_empty_and_defensive():
+    d = report.delivery({1: [None, {"created_on": "junk", "details": "x"}, {"details": [None, {"name": "status_id"}]},
+                             {"created_on": "2026-11-05T08:00:00Z", "details": [{"name": "status_id", "old_value": "x", "new_value": "4"}]}],
+                         "bad": "oops"}, STATUSES, CFG, SINCE)
+    assert d["tickets"] == [1] and d["to_review"] == {}
+    assert report.delivery_section({"tickets": [], "to_review": {}, "to_test": {}, "round_trips": {}, "plan_stops": {}}, [])[-1] \
+        == "- No ticket reached In review or Ready for test in the period."
+
+
+def test_build_report_has_delivery_after_reopened():
+    text = report.build_report(FakeAdapter(), CFG, "shop", 7, runner=lambda c, interactive=False: (1, ""),
+                               now=datetime(2026, 11, 10, tzinfo=timezone.utc))
+    assert text.index("## Reopened") < text.index("## Delivery") < text.index("## Risk")
