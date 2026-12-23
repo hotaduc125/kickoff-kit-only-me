@@ -33,6 +33,12 @@ class Scan:
     questions: list[datetime | None] = field(default_factory=list)
 
 
+def clean_name(v, limit: int = 100) -> str:
+    """A name taken from a transcript or meta file, made safe for a code-written note: no control characters
+    (a newline could start a forged '[avflow] required' line), no '|' (breaks tables), capped length."""
+    return re.sub(r"[\x00-\x1f\x7f]", "", str(v)).replace("|", "/")[:limit]
+
+
 def _time(s) -> datetime | None:
     if not isinstance(s, str):
         return None
@@ -98,6 +104,8 @@ def _entry(entry: dict, out: Scan, seen: set[str], pending: dict) -> None:
     msg = entry.get("message")
     if not isinstance(msg, dict):
         return
+    if entry.get("isSidechain") is True:
+        return
     when = _time(entry.get("timestamp"))
     kind = entry.get("type")
     content = msg.get("content")
@@ -110,7 +118,7 @@ def _entry(entry: dict, out: Scan, seen: set[str], pending: dict) -> None:
             old = out.replies.get(mid)
             if old is None or tokens["out"] > old.tokens["out"]:
                 model = msg.get("model")
-                out.replies[mid] = Reply(when, model if isinstance(model, str) else "", tokens)
+                out.replies[mid] = Reply(when, clean_name(model) if isinstance(model, str) else "", tokens)
         if isinstance(content, list):
             for b in content:
                 if isinstance(b, dict) and b.get("type") == "tool_use":
@@ -121,7 +129,7 @@ def _entry(entry: dict, out: Scan, seen: set[str], pending: dict) -> None:
                 if isinstance(b, dict) and b.get("type") == "tool_result":
                     _tool_result(b, out, pending)
         for m in _COMMAND.finditer(_user_text(content)):
-            name = m.group(1)
+            name = clean_name(m.group(1))
             out.skills.append((when, name if name.startswith("/") else "/" + name))
 
 
@@ -133,7 +141,7 @@ def _tool_use(b: dict, when, out: Scan, seen: set, pending: dict) -> None:
     inp = b.get("input") if isinstance(b.get("input"), dict) else {}
     if name == "Skill":
         if isinstance(inp.get("skill"), str):
-            out.skills.append((when, inp["skill"]))
+            out.skills.append((when, clean_name(inp["skill"])))
     elif name == "AskUserQuestion":
         out.questions.append(when)
     elif name.endswith("__start_ticket") and when is not None:
@@ -242,7 +250,7 @@ def subagent_files(main: Path, logged: list[str]) -> list[tuple[str, Path]]:
         try:
             meta = json.loads(p.with_name(p.stem + ".meta.json").read_text(encoding="utf-8", errors="replace"))
             if isinstance(meta, dict) and isinstance(meta.get("agentType"), str) and meta["agentType"]:
-                role = meta["agentType"]
+                role = clean_name(meta["agentType"]) or role
         except (OSError, ValueError):
             pass
         out.append((role, p))
@@ -396,16 +404,16 @@ def render(data: dict) -> str:
                      f"| {t.get('cc', 0)} | {t.get('replies', 0)} |")
     lines.append("")
     n = data.get("sessions", 0)
-    s = f"Sessions: {n} counted"
-    if data.get("not_counted"):
-        s += f", {data['not_counted']} not counted (transcript not found)"
+    extra = []
     if data.get("carried"):
-        s += f", {data['carried']} carried from the previous note"
-    lines.append(s + ".")
+        extra.append(f"{data['carried']} carried from the previous note")
+    if data.get("not_counted"):
+        extra.append(f"{data['not_counted']} not counted (transcript not found)")
+    lines.append(f"Sessions: {n}" + (f" ({', '.join(extra)})" if extra else "") + ".")
     if data.get("shared_sessions"):
         lines.append("Sessions may hold other tickets; only this ticket's part is counted.")
     skills = data.get("skills") or {}
-    lines.append("Skills: " + (", ".join(f"{k} ({v})" for k, v in sorted(skills.items())) if skills else "none") + ".")
+    lines.append("Skills: " + (", ".join(f"{clean_name(k)} ({clean_name(v)})" for k, v in sorted(skills.items())) if skills else "none") + ".")
     hits = data.get("hits") or {}
     lines.append(f"Questions to the person: {data.get('questions', 0)}. Context warnings: {hits.get('warn', 0)}, "
                  f"critical: {hits.get('critical', 0)}. Peak context: {data.get('peak_context', 0)} tokens.")

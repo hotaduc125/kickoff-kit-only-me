@@ -44,6 +44,8 @@ running `avflow init` for a new project or giving *Build and CI* `code-owner` wi
   without a note.
 - The context monitor logs the transcript path and git branch of each main session in `usage.log`; the session guard
   stores the transcript path in `sessions.json`.
+  The session-guard hook is installed only when at least one guard rule is on; with both rules off nothing is recorded
+  in `sessions.json`, and sessions are then linked to a ticket by branch only.
 
 Upgrading from 3.1: nothing to do. Tickets submitted before 3.2.0 show as "without a usage note" in the report.
 

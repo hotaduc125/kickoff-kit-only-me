@@ -291,7 +291,7 @@ class TicketTools:
             self.a.add_private_note(ticket_id, note)
             return "recorded"
         except Exception as e:  # noqa: BLE001 - usage never blocks or fails the submit
-            return f"not recorded: {e}"
+            return f"not recorded: {str(e) or type(e).__name__}"
 
     def create_bug_draft(self, project, subject, description, related_ticket_id=None):
         def fn():

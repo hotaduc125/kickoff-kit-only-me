@@ -181,6 +181,10 @@ def delivery(journals_by_issue: dict, statuses: list[dict], cfg, since: datetime
     return out
 
 
+def _tickets(n: int) -> str:
+    return f"{n} ticket" + ("" if n == 1 else "s")
+
+
 def _lead_line(label: str, hours: dict) -> str:
     if not hours:
         return f"- Lead time to {label}: —"
@@ -194,8 +198,8 @@ def delivery_section(d: dict, reopened: list[int]) -> list[str]:
     if not n:
         return lines + ["- No ticket reached In review or Ready for test in the period."]
     return lines + [_lead_line("In review", d["to_review"]), _lead_line("Ready for test", d["to_test"]),
-                    f"- Review round trips: {sum(d['round_trips'].values())} on {len(d['round_trips'])} tickets",
-                    f"- Plan stops: {sum(d['plan_stops'].values())} on {len(d['plan_stops'])} tickets",
+                    f"- Review round trips: {sum(d['round_trips'].values())} on {_tickets(len(d['round_trips']))}",
+                    f"- Plan stops: {sum(d['plan_stops'].values())} on {_tickets(len(d['plan_stops']))}",
                     f"- Reopened: {len(reopened)}"]
 
 

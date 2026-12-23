@@ -13,9 +13,9 @@ The plan was written Dec 11; built Dec 23 on branch `usage-metrics-gate` (3.2.0)
 **Decision (approach A).** `submit_for_review` itself, in code, reads the Claude Code transcripts of the sessions that
 worked on the ticket and writes a private `[avflow] usage {json}` note (counts only). `avflow report` reads those notes
 plus the journals it already fetches and adds *Delivery* and *Usage for tuning* sections. Rejected, as in the design:
-B (a skill makes the agent write its own usage note: forgeable, depends on the model remembering) and C (a separate
-collector or service: new infrastructure and a place for transcripts to leave the machine). Transcripts never leave the
-machine; only totals go to the ticket.
+B (the Claude Code OpenTelemetry export to a team collector: a server to run, a privacy decision, no ticket link without
+extra work) and C (an `avflow usage` command members run and send to the PM: depends on people remembering, gaps in the
+data). Transcripts never leave the machine; only totals go to the ticket.
 
 **The design's four calls after the builder check:** only the ticket's part of a session counts (window between the
 start and the submit or a later foreign start); branch linking uses the merge request's source branch and never a
@@ -34,6 +34,10 @@ layout; a re-submit recounts and carries forward sessions whose transcript is go
 - Assistant message ids are deduplicated across all linked sessions of one build (resumed sessions may copy history).
   Known limit: a carried-forward session has no ids stored, so a later resumed copy of it can be counted again.
 - Timestamps without a time zone are read as UTC.
+- Names taken from a transcript or meta file (skill, slash command, subagent type, model) are sanitised at capture:
+  control characters dropped, `|` replaced, length capped at 100. Without it a skill name holding a newline could put a
+  forged `[avflow] required` line into the code-written note.
+- Entries marked `isSidechain` are skipped in the main transcript scan (subagent turns are read from their own files).
 - `risk.required_from_notes` / `usage_from_notes` skip malformed notes instead of raising (this also hardens the CI
   gate copy of `risk.py`).
 - Round trips and plan stops are counted over the whole history of a ticket that reached review in the period.

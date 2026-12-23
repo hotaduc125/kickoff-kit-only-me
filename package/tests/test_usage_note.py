@@ -73,3 +73,8 @@ def test_agent_cannot_forge_a_usage_note(tmp_path):
 def test_no_recorder_no_usage_key(tmp_path):
     t, _ = make_reviewed(tmp_path)
     assert "usage" not in t.submit_for_review(1, MR)
+
+
+def test_empty_failure_reason_names_the_exception_type(tmp_path):
+    t, _ = make_reviewed(tmp_path, usage=StubRecorder(fail=Exception()))
+    assert t.submit_for_review(1, MR)["usage"] == "not recorded: Exception"

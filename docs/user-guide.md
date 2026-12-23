@@ -455,7 +455,8 @@ very large merge requests, so the report may miss a gate file in one; check a ve
 **Delivery and usage.** `submit_for_review` writes a private `[avflow] usage` note on the ticket: tokens per role and
 model, skills used, questions asked of the person, context-threshold hits and peak context. Counts only: no content, no
 paths. It is read from the transcripts of the sessions that worked on the ticket, on the submitter's machine (the
-note's `sessions` shows if some were not counted), and a re-submit writes a cumulative note. The report reads it:
+note's `sessions` shows if some were not counted), and a re-submit writes a cumulative note. Sessions are linked to the ticket through the session-guard hook, which is
+installed only when at least one guard rule is on; with both rules off they are linked by branch only. The report reads it:
 
 - **Delivery** — median and slowest lead time to *In review* and to *Ready for test*, review round trips, plan stops.
   Many round trips or plan stops point at tickets or plans that are too thin.

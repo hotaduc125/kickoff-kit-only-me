@@ -459,7 +459,7 @@ def test_delivery_section_text():
     text = "\n".join(report.delivery_section(report.delivery(delivery_journals(), STATUSES, CFG, SINCE), [7]))
     assert "## Delivery (1 ticket reached In review or Ready for test)" in text
     assert "Lead time to In review: median 24.0 h · slowest #1 24.0 h" in text and "Reopened: 1" in text
-    assert "Review round trips: 1 on 1 tickets" in text and "Plan stops: 1 on 1 tickets" in text
+    assert "Review round trips: 1 on 1 ticket" in text and "Plan stops: 1 on 1 ticket" in text
 
 
 def test_delivery_section_empty_and_defensive():
