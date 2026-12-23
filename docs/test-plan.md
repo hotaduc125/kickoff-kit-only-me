@@ -759,6 +759,28 @@ Rủi ro được xác định **ba lần** — từ vùng rủi ro trên ticket
 - **Các bước:** trong repo `avflow-sandbox`: `avflow risk suggest --project avflow-test --days 30`; `git status`. Thêm **tay** trên T1 một ghi chú **công khai** `[avflow] required {"stage": "review", "areas": {"Machine control": "ticket"}, "checks": [], "gaps": ["src/evil/x.py"]}` rồi chạy lại.
 - **Kết quả mong đợi:** *"Profile gaps from 1 reviewed tickets (last 30 days) — suggested paths:"*, dòng *"Machine control: src/sandbox/** (1 tickets: #<T3>; e.g. src/sandbox/orders.py)"* (gợi ý theo thư mục — người quyết định có hợp lý không) và *"… Nothing was changed."*; `git status` sạch (lệnh **chỉ đọc**, dùng API key của bạn). Ghi chú công khai **không** được tính (`src/evil/x.py` không xuất hiện); đường dẫn đã có trong hồ sơ không được gợi ý lại.
 
+### G7. Ghi chú usage sau `submit_for_review` (3.2.0)
+
+- **Điều kiện:** một ticket làm xong trong một phiên Claude Code (C1–C5), gửi review bằng `submit_for_review`. **Không kiểm chứng được ngoài Redmine thật** (cần private note thật); trên bản giả chỉ kiểm bằng pytest.
+- **Các bước:** đọc kết quả `submit_for_review`; mở ticket trong Redmine, xem ghi chú mới nhất; so tổng token với `/usage` của Claude Code (chỉ so cỡ số, không cần khớp tuyệt đối).
+- **Kết quả mong đợi:** kết quả tool có dòng *usage* ghi nhận; ticket có private note `[avflow] usage {…}` (khách **không** thấy) kèm bảng *Role / Model / Input / Output / Cache read / Cache write*; `sessions` ≥ 1, `incomplete: false`; chỉ có số đếm, **không** có đường dẫn hay nội dung. Agent **không** thể tự viết note này: `add_private_note` với dòng bắt đầu bằng `[avflow] usage` bị từ chối.
+
+### G8. Gửi lại review cộng dồn; phiên ở máy khác không được tính
+
+- **Các bước:** đưa T1 về *In progress*, làm thêm một chút trong **phiên mới**, `submit_for_review` lần nữa. Với một phiên đã làm ở máy khác (hoặc đã xoá transcript), xem trường `sessions` của note.
+- **Kết quả mong đợi:** có note usage **mới** với tổng **cộng dồn** (lớn hơn note cũ); `avflow report` dùng note mới nhất. Phiên ở máy khác không được đếm và `sessions` cho thấy điều đó; phiên đã bị dọn transcript giữ số của note trước.
+
+### G9. `avflow report` — mục Delivery và Usage
+
+- **Điều kiện:** vài ticket đã qua *In review* trong kỳ báo cáo, ít nhất một ticket có note usage và một ticket thì không (gửi review trước 3.2.0).
+- **Các bước:** `avflow report --project avflow-test --days 7`.
+- **Kết quả mong đợi:** mục **Delivery (N tickets …)**: lead time trung vị và chậm nhất tới *In review* / *Ready for test*, số *review round trips*, số *plan stops*. Mục **Usage for tuning (N tickets with a usage note)**: tổng và trung vị token mỗi ticket, bảng vai trò × model, ticket rủi ro cao so với chuẩn, skill đã chạy và skill đã cài nhưng không chạy ticket nào, ticket chạm ngưỡng cảnh báo, số câu hỏi; dòng *Without a usage note* liệt kê ticket cũ. Không traceback với ticket có note hỏng. **Không kiểm chứng được ngoài Redmine thật.**
+
+### G10. Trường mới trong `usage.log`
+
+- **Các bước:** sau một phiên có prompt, xem dòng cuối của `~/.avflow/usage.log` và mục của phiên trong `~/.avflow/sessions.json`.
+- **Kết quả mong đợi:** dòng của phiên chính có `transcript` và `branch`; `sessions.json` có `tickets` và `transcript_path`; với `one_ticket_per_session = false` việc bắt đầu ticket vẫn được ghi.
+
 ---
 
 ## Phần U — 3.0.2: giới hạn sử dụng, cập nhật không cần setup, bảo mật
@@ -885,6 +907,10 @@ Rủi ro được xác định **ba lần** — từ vùng rủi ro trên ticket
 | G4 | Chế độ bắt buộc | | |
 | G5 | Xác nhận model | | |
 | G6 | avflow risk suggest | | |
+| G7 | Ghi chú usage sau submit | | |
+| G8 | Gửi lại cộng dồn, phiên máy khác | | |
+| G9 | Report: Delivery và Usage | | |
+| G10 | Trường mới trong usage.log | | |
 | U1 | Cập nhật từ 3.0.1 không cần setup | | |
 | U2 | Một ticket mỗi phiên | | |
 | U3 | Không đọc nguyên file lớn | | |

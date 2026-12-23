@@ -5,6 +5,47 @@ Newest decisions first. Add an entry whenever a session decides something (date 
 
 ---
 
+## Usage per ticket in a private note; delivery metrics in the report (Dec 23, 2026)
+
+The plan was written Dec 11; built Dec 23 on branch `usage-metrics-gate` (3.2.0). Design:
+`docs/design/usage-metrics-and-gate-files.md` Part 1.
+
+**Decision (approach A).** `submit_for_review` itself, in code, reads the Claude Code transcripts of the sessions that
+worked on the ticket and writes a private `[avflow] usage {json}` note (counts only). `avflow report` reads those notes
+plus the journals it already fetches and adds *Delivery* and *Usage for tuning* sections. Rejected, as in the design:
+B (a skill makes the agent write its own usage note: forgeable, depends on the model remembering) and C (a separate
+collector or service: new infrastructure and a place for transcripts to leave the machine). Transcripts never leave the
+machine; only totals go to the ticket.
+
+**The design's four calls after the builder check:** only the ticket's part of a session counts (window between the
+start and the submit or a later foreign start); branch linking uses the merge request's source branch and never a
+protected branch; transcript paths come from the hooks (`sessions.json`, `usage.log`), never from Claude Code's folder
+layout; a re-submit recounts and carries forward sessions whose transcript is gone (`per_session` in the note).
+
+**Calls made while planning and building:**
+- The window ends at a *successful* `start_ticket` of another ticket in the same session.
+- Per message id, the reply with the largest `output_tokens` is counted (streamed lines repeat an id).
+- Slash commands are counted with skills as `/name`; the skills value is the roles that ran it, joined.
+- Subagent transcripts are also read from the sibling folder of the main transcript.
+- Sessions no longer linked (transcript cleaned up) are carried forward from the previous note.
+- No paths in the note.
+- The window opens at the Redmine `created_on` of the start note, so the reply that calls `start_ticket` itself is not
+  counted (small, systematic undercount; accepted).
+- Assistant message ids are deduplicated across all linked sessions of one build (resumed sessions may copy history).
+  Known limit: a carried-forward session has no ids stored, so a later resumed copy of it can be counted again.
+- Timestamps without a time zone are read as UTC.
+- `risk.required_from_notes` / `usage_from_notes` skip malformed notes instead of raising (this also hardens the CI
+  gate copy of `risk.py`).
+- Round trips and plan stops are counted over the whole history of a ticket that reached review in the period.
+- `submit_for_review` scans transcripts synchronously; there is no size or time limit yet. Watch this in the pilot.
+
+**Consequences.** `sessions.json` keeps 60 days and records every start; old entries and old `usage.log` lines still
+load. Tickets submitted before 3.2.0 have no note. Totals are counted on the submitter's machine; the note's `sessions`
+shows when work happened elsewhere. Not verified here: private notes on the real Redmine, glab `source_branch` on the
+real GitLab, Windows transcript paths, totals against Claude Code's `/usage`.
+
+---
+
 ## The CI gate runs from the target branch; a person approves gate changes (Dec 11, 2026)
 
 The merge request pipeline ran `ci/avflow_risk_check.py` from the merge request's own branch, so a branch could edit the

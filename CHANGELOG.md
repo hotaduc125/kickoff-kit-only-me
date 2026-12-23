@@ -15,6 +15,8 @@ running `avflow init` for a new project or giving *Build and CI* `code-owner` wi
 
 ### Changed
 
+- `~/.avflow/sessions.json` keeps entries for **60 days** (it was 7), and the session guard records every
+  `start_ticket` even when `one_ticket_per_session = false`, so usage can be linked to tickets.
 - **The CI job runs the target branch's copy of the gate.** `avflow-risk-check` fetches the target branch and runs its
   `ci/avflow_risk_check.py` and `ci/avflow_risk.py`, so a merge request that edits the gate script cannot pass itself.
   If the target has no copy yet (the first merge request that adds avflow) the branch copy runs and the log says so; if
@@ -31,6 +33,19 @@ running `avflow init` for a new project or giving *Build and CI* `code-owner` wi
 - `avflow report` lists merged merge requests that changed those gate files, so the PM sees them after the fact.
 - `avflow init` and `avflow risk check` warn when the profile does not cover the gate files, when `code-owner` areas
   have no owners, and (risk check) when a profile written from preset v1 lacks the *Build and CI* `code-owner` check.
+- **Usage per ticket.** `submit_for_review` writes a private `[avflow] usage` note with token counts per role and model,
+  skills used, questions to the person, threshold hits and peak context, read from the Claude Code transcripts of the
+  sessions that worked on the ticket. Counts only, no paths or content. It never blocks the submit: a failure is
+  reported in the tool result (`usage: not recorded: …`). A re-submit writes a new cumulative note. The agent cannot
+  write such a note.
+- **`avflow report` has two new sections.** *Delivery*: lead time to In review and to Ready for test, review round
+  trips and plan stops. *Usage for tuning*: tokens per ticket, role by model, high-risk vs standard tickets, skills that
+  ran (and installed ones that ran on no ticket), tickets that reached the context thresholds, questions, tickets
+  without a note.
+- The context monitor logs the transcript path and git branch of each main session in `usage.log`; the session guard
+  stores the transcript path in `sessions.json`.
+
+Upgrading from 3.1: nothing to do. Tickets submitted before 3.2.0 show as "without a usage note" in the report.
 
 ## 3.1.0 — Dec 11, 2026
 

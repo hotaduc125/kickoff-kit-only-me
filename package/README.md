@@ -88,7 +88,7 @@ Manual alternative: `uv tool install <wheel or package>` then `avflow setup`.
 | `avflow risk check` · `files <paths…> [--area <name>]` · `sync` · `suggest` | The project's risk profile (`.avflow/project.toml`): validate it; show which areas and checks apply to files; regenerate the CODEOWNERS block and the CI copy; propose paths from profile gaps (read-only) |
 | `avflow release-notes --from <tag>` | Release notes and acceptance checklist from the tickets referenced by the commits, marked with their risk areas |
 | `avflow usage` | Context size per session (orchestrator), subagent calls with their models and daily totals for this machine, from the context monitor |
-| `avflow report --project <id>` | Weekly PM report (read-only): progress per release, tickets over estimate, reopened tickets, the risk of the reviewed changes (high-risk share, areas found only at review, profile gaps), merge-request flow, and merged MRs that changed the avflow gate or the pipeline |
+| `avflow report --project <id>` | Weekly PM report (read-only): progress per release, tickets over estimate, reopened tickets, the risk of the reviewed changes (high-risk share, areas found only at review, profile gaps), merge-request flow, merged MRs that changed the avflow gate or the pipeline, **delivery** (lead time, review round trips, plan stops) and **usage** (tokens per ticket, role by model, skills, thresholds) |
 | `avflow uninstall` | Remove the configuration, token and MCP registration (keeps Superpowers) |
 
 ## The eleven ticket tools
@@ -96,7 +96,7 @@ Manual alternative: `uv tool install <wheel or package>` then `avflow setup`.
 with a reason — never removes one — and sets Hotspot) · `find_hotspot_conflicts` · `start_ticket` (refused if not
 assigned, blocked or not Ready; returns the checks of the ticket's risk area) · `assess_plan` (posts the plan with its
 files; stop / continue / spike) · `review_requirements` (final checks from the branch's changed files, posted on the MR
-and the ticket) · `submit_for_review` (needs the merge / pull request URL, after `review_requirements`) ·
+and the ticket) · `submit_for_review` (needs the merge / pull request URL, after `review_requirements`; also records the ticket's usage as a private note) ·
 `create_bug_draft` (private draft).
 
 Required checks are computed from facts — the ticket's risk area, the planned files, the changed files — against the

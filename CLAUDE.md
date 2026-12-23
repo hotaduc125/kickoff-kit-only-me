@@ -18,7 +18,7 @@ The repository owner is the PM (Alvin). Members install releases; they never see
 
 | Path | What |
 |---|---|
-| `package/src/avflow/` | The Python package: CLI (`cli.py`), setup steps (`setup_steps.py`), configuration (`config.py`), risk profile and required checks (`risk.py`), MCP server (`tickets/`), git guardrails hook (`git_guard.py`), context monitor hook (`monitor.py`), session guards hook (`session_guard.py`), `init_repo.py`, `release_notes.py`, `report.py`, `integrity.py` |
+| `package/src/avflow/` | The Python package: CLI (`cli.py`), setup steps (`setup_steps.py`), configuration (`config.py`), risk profile and required checks (`risk.py`), MCP server (`tickets/`), git guardrails hook (`git_guard.py`), context monitor hook (`monitor.py`), session guards hook (`session_guard.py`), `init_repo.py`, `release_notes.py`, `report.py`, `integrity.py`, `usage.py` (usage per ticket from transcripts) |
 | `package/src/avflow/tickets/` | MCP server `avflow-tickets`: `core.py` (the rules), `adapters/redmine.py` (Redmine REST), `repo.py` (git / glab: profile, changed files, MR notes), `server.py`, `audit.py` |
 | `package/src/avflow/agents/` | Role subagent templates (`{model}` placeholder), generated into `~/.claude/agents/` by setup |
 | `package/src/avflow/templates/` | Files written into project repos by `avflow init` |
@@ -89,9 +89,11 @@ syncs the plugin to the marketplace repo, tags, and creates a GitHub Release wit
 ## Current state (Dec 2026)
 
 - **3.1.0 released Dec 11, 2026** (PM-only skills in the private `avflow-pm` marketplace). Branch `usage-metrics-gate`
-  builds **3.2.0** (not yet released): Part 2, the CI gate's own files (target-branch gate script, preset v2 `code-owner`
-  for *Build and CI*, gate-file warnings, report section; `docs/design/usage-metrics-and-gate-files.md`), is done. Part 1
-  (usage and delivery metrics, `docs/superpowers/plans/2026-12-11-usage-and-delivery-metrics.md`) is next.
+  builds **3.2.0** (not yet released, branch pushed). Both parts are done (Dec 23, 2026): Part 2, the CI gate's own files
+  (target-branch gate script, preset v2 `code-owner` for *Build and CI*, gate-file warnings, report section), and Part 1,
+  usage and delivery metrics (`usage.py`, the private `[avflow] usage` note written by `submit_for_review`, report
+  sections *Delivery* and *Usage for tuning*); design `docs/design/usage-metrics-and-gate-files.md`. Next: release 3.2.0
+  when the PM asks, then the pilot.
 - 3.1.0 (earlier work on branch `pm-skills`, now released): `release`, `triage`, `ticket-writer` moved to
   the PM-only plugin `avflow-pm` (private marketplace `alvin-enc/avflow-pm-marketplace`; GitHub access is the gate).
   3.0.5 (Nov 28, a hotfix: `avflow init --update-ci` refreshes a project's avflow CI files, which `avflow update` never touches, and `init` / `risk check` warn when they are stale; 3.0.4, Nov 21, is a hotfix: `avflow report` / `risk suggest` / `release-notes` print a message instead of a traceback on ticket-system errors, listing the visible projects for an unknown `--project`; 3.0.0 released Nov 13, 2026; 3.0.1 adds the gh / glab guardrails; 3.0.3, Nov 20, is
