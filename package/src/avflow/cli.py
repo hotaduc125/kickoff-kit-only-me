@@ -840,14 +840,15 @@ def cmd_release_notes(args) -> int:
 
 
 def cmd_report(args) -> int:
-    from . import report
+    from . import report, usage
     cfg, adapter = _ticket_adapter()
     project = args.project or cfg.tickets.project
     if not project:
         bad("Give the project identifier: avflow report --project <identifier> (or set `project` under [tickets] with avflow config --edit).")
         return 1
     try:
-        text = report.build_report(adapter, cfg.tickets, project, args.days)
+        text = report.build_report(adapter, cfg.tickets, project, args.days,
+                                  installed=usage.installed_skills(cfg.workflow.profile))
     except AdapterError as e:
         return _ticket_error(adapter, project, e)
     return _emit(text, args.out)

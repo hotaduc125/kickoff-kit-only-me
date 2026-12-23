@@ -424,3 +424,26 @@ class Recorder:
              previous: dict | None) -> str:
         return render(build(ticket, started, until, branch, previous, self.home, self.protected,
                             not self.one, self.version))
+
+
+def installed_skills(profile: str, manifest: dict | None = None) -> list[str]:
+    """Names of the skills and commands the team installs: avflow:<name>, /avflow:<name> and the profile's bare names. Never raises."""
+    names: set[str] = set()
+    try:
+        from . import setup_steps
+        names.update(setup_steps.skills_for(profile))
+    except Exception:
+        pass
+    try:
+        if manifest is None:
+            from . import integrity
+            manifest = integrity.shipped_manifest()
+        for key in (manifest.get("files") or {}):
+            parts = key.split("/")
+            if len(parts) == 3 and parts[0] == "skills" and parts[2] == "SKILL.md":
+                names.add(f"avflow:{parts[1]}")
+            elif len(parts) == 2 and parts[0] == "commands" and parts[1].endswith(".md"):
+                names.add(f"/avflow:{parts[1][:-3]}")
+    except Exception:
+        pass
+    return sorted(names)

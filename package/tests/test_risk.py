@@ -236,3 +236,12 @@ def test_usage_lines_are_not_marker_fields():
 
 def test_usage_notes_do_not_count_as_required_stages():
     assert risk.required_from_notes([risk.USAGE + json.dumps({"v": 1})])["stages"] == []
+
+
+def test_notes_with_odd_json_shapes_are_skipped_not_raised():
+    bad = [risk.REQUIRED + '{"checks": 5, "areas": [1], "gaps": "x"}',
+           risk.REQUIRED + "[" * 100000, risk.USAGE + "[" * 100000,
+           risk.REQUIRED + '{"checks": ["code-owner"], "areas": {"P": "ticket"}, "gaps": ["g"], "stage": "plan"}']
+    r = risk.required_from_notes(bad)
+    assert r["checks"] == ["code-owner"] and r["areas"] == {"P": "ticket"} and r["gaps"] == ["g"]
+    assert risk.usage_from_notes(bad) is None

@@ -230,3 +230,10 @@ def test_render_shows_table_and_flags(home):
     assert "| Role | Model | Input | Output | Cache read | Cache write | Replies |" in text
     assert "| main | claude-sonnet-x | 10 | 2 | 0 | 0 | 1 |" in text
     assert "other tickets" in text
+
+
+def test_installed_skills_from_the_manifest_and_profile():
+    m = {"files": {"skills/tickets/SKILL.md": "x", "skills/tickets/ref.md": "x", "commands/check.md": "x"}}
+    names = usage.installed_skills("pocock", m)
+    assert "avflow:tickets" in names and "/avflow:check" in names and "tdd" in names and "avflow:ref.md" not in names
+    assert usage.installed_skills("pocock", {"files": None})  # a bad manifest still gives the profile skills

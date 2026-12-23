@@ -2,6 +2,7 @@ import json
 from datetime import datetime, timezone
 
 from avflow import release_notes as rn
+from avflow import risk
 from avflow import report
 from avflow.config import TicketConfig
 from avflow.init_repo import init_repo
@@ -334,7 +335,8 @@ def _cli_with_fake_redmine(monkeypatch):
     fake = FakeRedmine([rm_issue(1)])
     client = httpx.Client(base_url="https://redmine.test", transport=httpx.MockTransport(fake.handler))
     adapter = RedmineAdapter(TicketConfig(url="https://redmine.test"), "t", client=client)
-    cfg = type("C", (), {"tickets": TicketConfig(url="https://redmine.test")})()
+    from avflow.config import WorkflowConfig
+    cfg = type("C", (), {"tickets": TicketConfig(url="https://redmine.test"), "workflow": WorkflowConfig()})()
     monkeypatch.setattr(cli, "_ticket_adapter", lambda: (cfg, adapter))
     return cli
 
@@ -473,3 +475,39 @@ def test_build_report_has_delivery_after_reopened():
     text = report.build_report(FakeAdapter(), CFG, "shop", 7, runner=lambda c, interactive=False: (1, ""),
                                now=datetime(2026, 11, 10, tzinfo=timezone.utc))
     assert text.index("## Reopened") < text.index("## Delivery") < text.index("## Risk")
+
+
+def _usage(tokens, skills=(), hits=0, questions=0, when="2026-11-08T00:00:00Z", private=True, incomplete=False):
+    d = {"v": 1, "tokens": tokens, "skills": {s: "main" for s in skills}, "questions": questions,
+         "hits": {"warn": hits, "critical": 0}, "incomplete": incomplete, "sessions": 1}
+    return {"created_on": when, "private_notes": private, "notes": risk.USAGE + json.dumps(d)}
+
+
+T = lambda i, o: {"in": i, "out": o, "cr": 0, "cc": 0, "replies": 1}
+
+
+def test_usage_summary_uses_private_notes_in_the_period():
+    j = {1: [_usage({"main|s": T(100, 10)}), _usage({"main|s": T(300, 30)}, when="2026-11-09T00:00:00Z")],
+         2: [_usage({"main|s": T(1, 1)}, private=False)],
+         3: [_usage({"main|s": T(1, 1)}, when="2026-10-01T00:00:00Z")]}
+    s = report.usage_summary(j, SINCE, {"to_review": {1: 5.0, 4: 2.0}})
+    assert list(s["tickets"]) == [1] and s["tickets"][1]["tokens"]["main|s"]["in"] == 300 and s["without_note"] == [4]
+
+
+def test_usage_section_text():
+    j = {1: [_usage({"main|s": T(300, 100), "avflow-reviewer|o": T(500, 100)}, skills=["avflow:workflow"], hits=1, questions=2),
+             _note("review", {"Payments": "ticket"}, ["independent-review"])],
+         2: [_usage({"main|s": T(100, 0)})]}
+    d = {"to_review": {1: 30.0, 2: 10.0}}
+    text = "\n".join(report.usage_section(report.usage_summary(j, SINCE, d), d, ["avflow:workflow", "avflow:adr"]))
+    assert "## Usage for tuning (2 tickets with a usage note)" in text and "- Tokens: 1100 in all" in text
+    assert "| avflow-reviewer | o | 500 | 100 | 55% |" in text
+    assert "High-risk tickets: median 1000 tokens (1) · standard: median 100 (1)" in text
+    assert "| avflow:workflow | 1 |" in text and "ran on no ticket: avflow:adr" in text
+    assert "Reached the warning level: 1 ticket (median lead time to In review 30.0 h; others 10.0 h)" in text
+
+
+def test_usage_section_empty_and_odd_notes():
+    d = {"to_review": {7: 1.0}}
+    text = "\n".join(report.usage_section(report.usage_summary({1: ["x", {"notes": 5}]}, SINCE, d), d, None))
+    assert "(0 tickets with a usage note)" in text and "No usage notes in the period" in text and "Without a usage note: #7" in text

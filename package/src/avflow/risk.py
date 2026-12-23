@@ -154,7 +154,7 @@ def usage_from_notes(private_notes: list[str]) -> dict | None:
             continue
         try:
             d = json.loads(first[len(USAGE):])
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         if isinstance(d, dict) and "v" in d:
             out = d
@@ -170,15 +170,16 @@ def required_from_notes(private_notes: list[str]) -> dict:
                 continue
             try:
                 d = json.loads(line[len(REQUIRED):])
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue
             if not isinstance(d, dict):
                 continue
-            out["checks"] = grow(out["checks"], [c for c in d.get("checks", []) if isinstance(c, str)])
-            for k, v in (d.get("areas") or {}).items():
+            checks, areas, gaps = d.get("checks"), d.get("areas"), d.get("gaps")
+            out["checks"] = grow(out["checks"], [c for c in checks if isinstance(c, str)] if isinstance(checks, list) else [])
+            for k, v in (areas.items() if isinstance(areas, dict) else ()):
                 out["areas"].setdefault(k, v)
             out["stages"].append(d.get("stage"))
-            out["gaps"] += [g for g in d.get("gaps", []) if isinstance(g, str) and g not in out["gaps"]]
+            out["gaps"] += [g for g in (gaps if isinstance(gaps, list) else []) if isinstance(g, str) and g not in out["gaps"]]
     return out
 
 

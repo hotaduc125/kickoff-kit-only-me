@@ -199,6 +199,131 @@ def delivery_section(d: dict, reopened: list[int]) -> list[str]:
                     f"- Reopened: {len(reopened)}"]
 
 
+def usage_summary(journals_by_issue: dict, since: datetime, delivery: dict) -> dict:
+    """The latest PRIVATE usage note per ticket created in the period; never raises on odd journals."""
+    out: dict = {"tickets": {}, "high_risk": [], "without_note": []}
+    has_note: set = set()
+    for iid in sorted(k for k in journals_by_issue if isinstance(k, int)):
+        journals = journals_by_issue[iid]
+        private = [j for j in (journals if isinstance(journals, list) else []) if isinstance(j, dict) and j.get("private_notes")]
+        best = None
+        for j in private:
+            text = j.get("notes")
+            if not isinstance(text, str):
+                continue
+            d = risk.usage_from_notes([text])
+            if d is None:
+                continue
+            has_note.add(iid)
+            when = _time(j.get("created_on"))
+            if when is None or when < since:
+                continue
+            if best is None or when >= best[0]:
+                best = (when, d)
+        if best:
+            out["tickets"][iid] = best[1]
+            texts = [j["notes"] for j in private if isinstance(j.get("notes"), str)]
+            if risk.required_from_notes(texts)["areas"]:
+                out["high_risk"].append(iid)
+    to_review = (delivery or {}).get("to_review") or {}
+    out["without_note"] = sorted(i for i in to_review if i not in has_note)
+    return out
+
+
+def _rows(note: dict):
+    """(role, model, in, out, cr, cc) of a note's token entries; odd entries are skipped."""
+    toks = note.get("tokens")
+    for key, v in (toks.items() if isinstance(toks, dict) else ()):
+        if not isinstance(key, str) or not isinstance(v, dict):
+            continue
+        n = [x if isinstance(x, int) and not isinstance(x, bool) else 0 for x in (v.get(k) for k in ("in", "out", "cr", "cc"))]
+        role, _, model = key.partition("|")
+        yield (role, model, *n)
+
+
+def _num(x) -> str:
+    return str(int(x)) if float(x).is_integer() else f"{x:.1f}"
+
+
+def _med(values) -> str:
+    return _num(statistics.median(values)) if values else "—"
+
+
+def _hours(values) -> str:
+    return f"{statistics.median(values):.1f}" if values else "—"
+
+
+def _ids(ids) -> str:
+    return ", ".join(f"#{i}" for i in ids)
+
+
+def usage_section(s: dict, delivery: dict, installed: list[str] | None) -> list[str]:
+    tickets = s["tickets"]
+    n = len(tickets)
+    lines = [f"## Usage for tuning ({n} ticket{'' if n == 1 else 's'} with a usage note)", ""]
+    tail = []
+    if s["without_note"]:
+        tail = [f"- Without a usage note: {_ids(s['without_note'])} (submitted before 3.2.0, or not recorded)"]
+    if not n:
+        return lines + ["- No usage notes in the period."] + tail
+    total: dict[int, int] = {}
+    inp: dict[int, int] = {}
+    outp: dict[int, int] = {}
+    by_role: dict[tuple, list[int]] = {}
+    for iid, note in tickets.items():
+        total[iid] = inp[iid] = outp[iid] = 0
+        for role, model, i, o, cr, cc in _rows(note):
+            total[iid] += i + o + cr + cc
+            inp[iid] += i + cr + cc
+            outp[iid] += o
+            row = by_role.setdefault((role, model), [0, 0])
+            row[0] += i + cr + cc
+            row[1] += o
+    grand = sum(total.values())
+    lines.append(f"- Tokens: {grand} in all · per ticket median {_med(list(total.values()))} "
+                 f"(input side {_med(list(inp.values()))}, output {_med(list(outp.values()))})")
+    if by_role:
+        lines += ["", "| Role | Model | Input side | Output | Share |", "|---|---|---|---|---|"]
+        for (role, model), (i, o) in sorted(by_role.items(), key=lambda kv: (-(kv[1][0] + kv[1][1]), kv[0])):
+            share = int(100 * (i + o) / grand + 0.5) if grand else 0
+            lines.append(f"| {role} | {model} | {i} | {o} | {share}% |")
+        lines.append("")
+    hr = [total[i] for i in tickets if i in s["high_risk"]]
+    std = [total[i] for i in tickets if i not in s["high_risk"]]
+    lines.append(f"- High-risk tickets: median {_med(hr)} tokens ({len(hr)}) · standard: median {_med(std)} ({len(std)})")
+    count: Counter = Counter()
+    for note in tickets.values():
+        sk = note.get("skills")
+        count.update(k for k in (sk if isinstance(sk, dict) else {}) if isinstance(k, str))
+    if count:
+        lines += ["", "| Skill | Tickets |", "|---|---|"]
+        lines += [f"| {k} | {c} |" for k, c in sorted(count.items(), key=lambda kv: (-kv[1], kv[0]))]
+        lines.append("")
+    if installed is not None:
+        unused = sorted(set(installed) - set(count))
+        lines.append("- Installed, ran on no ticket: " + (", ".join(unused) if unused else "none")
+                     + " (Superpowers skills are not listed)")
+
+    def hits(note, k):
+        h = note.get("hits")
+        v = h.get(k) if isinstance(h, dict) else 0
+        return v if isinstance(v, int) and not isinstance(v, bool) else 0
+
+    to_review = (delivery or {}).get("to_review") or {}
+    warned = [i for i, nt in tickets.items() if hits(nt, "warn") or hits(nt, "critical")]
+    crit = sum(1 for nt in tickets.values() if hits(nt, "critical"))
+    lines.append(f"- Reached the warning level: {len(warned)} ticket{'' if len(warned) == 1 else 's'} "
+                 f"(median lead time to In review {_hours([to_review[i] for i in warned if i in to_review])} h; "
+                 f"others {_hours([h for i, h in to_review.items() if i in tickets and i not in warned])} h) · critical: {crit}")
+    q = [nt.get("questions") if isinstance(nt.get("questions"), int) and not isinstance(nt.get("questions"), bool) else 0
+         for nt in tickets.values()]
+    lines.append(f"- Questions to the person: {sum(q)} ({_med(q)} per ticket)")
+    inc = [i for i, nt in tickets.items() if nt.get("incomplete")]
+    if inc:
+        lines.append(f"- Incomplete notes: {_ids(inc)}")
+    return lines + tail
+
+
 def _dt(s):
     if not s:
         return None
@@ -269,7 +394,8 @@ def gate_section(rows: list[dict] | None, total: int) -> list[str]:
     return lines
 
 
-def build_report(adapter, cfg, project: str, days: int = 7, runner=st.run, now: datetime | None = None) -> str:
+def build_report(adapter, cfg, project: str, days: int = 7, runner=st.run, now: datetime | None = None,
+                 installed: list[str] | None = None) -> str:
     now = now or datetime.now(timezone.utc)
     since = now - timedelta(days=days)
     t = cfg
@@ -296,6 +422,7 @@ def build_report(adapter, cfg, project: str, days: int = 7, runner=st.run, now: 
     lines += [f"- #{i}" for i in re_ids] or ["- none"]
     deliv = delivery(journals, statuses, t, since)  # also used for the usage section
     lines += ["", *delivery_section(deliv, re_ids)]
+    lines += ["", *usage_section(usage_summary(journals, since, deliv), deliv, installed)]
     lines += ["", *risk_section(risk_summary(journals, since))][:-1]
     g = gitlab_mrs(since, None, runner)
     lines += ["", "## Merge requests (GitLab)", ""]
