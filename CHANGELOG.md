@@ -3,7 +3,7 @@
 What changed in each avflow release, newest first. Why things changed is in `docs/decisions.md`; releases before
 3.0.0 are described there by version.
 
-## 3.2.0 — unreleased
+## 3.2.0 — Dec 24, 2026
 
 The CI gate's own files. Upgrading: `avflow update`, then in each project repository run `avflow init --update-ci` on a
 branch and merge the result (`avflow update` does not change project repositories). Run `avflow risk check`: it names
