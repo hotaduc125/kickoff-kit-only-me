@@ -28,7 +28,7 @@ The repository owner is the PM (Alvin). Members install releases; they never see
 | `plugin-pm/` | The private PM marketplace source: PM-only skills `release`, `triage`, `ticket-writer` (`plugins/avflow-pm/`), installed only for accounts that can read `pm_marketplace` |
 | `team/avflow-team.toml` | **Team settings** for Enclave (URL, statuses, fields, workflow, models, monitor) — embedded into each release |
 | `scripts/` | `release.py`, `bootstrap.sh` / `.ps1` (install), `reset-avflow.sh` / `.ps1` (remove every trace, including old names) |
-| `docs/` | Decisions, designs, user guide, test plan, Windows test checklist, overview (`avflow-overview.md`) |
+| `docs/` | Decisions, designs, user guide, test plan, pilot checklist (`pilot-checklist.md`), Windows test checklist, overview (`avflow-overview.md`) |
 | `CHANGELOG.md` | What changed in each release, for members (newest first) |
 | `examples/avflow-sandbox/` | Small sample project (Python) with ready-made test tickets, a profile example and a sample project skill, used by the test plan |
 
