@@ -25,6 +25,7 @@ class FakeRedmine:
         self.issues = {i["id"]: i for i in issues}
         self.calls = []
         self.next_id = 900
+        self.now = "2026-12-11T09:00:00Z"
 
     def handler(self, req: httpx.Request) -> httpx.Response:
         path, m = req.url.path, req.method
@@ -77,6 +78,7 @@ class FakeRedmine:
                         if x["id"] == cf["id"]:
                             x["value"] = cf["value"]
                 if "notes" in f:
-                    self.issues[iid]["journals"].append({"notes": f["notes"], "private_notes": f.get("private_notes", False)})
+                    self.issues[iid]["journals"].append({"notes": f["notes"], "private_notes": f.get("private_notes", False),
+                                                          "created_on": self.now})
                 return httpx.Response(204)
         return httpx.Response(404)

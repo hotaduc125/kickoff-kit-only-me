@@ -152,6 +152,10 @@ def verify(src: Sources, profile, areas: dict, checks: list[str], notes: list[st
                 a = profile.area(name) if profile else None
                 if a is None or "code-owner" not in a.checks:
                     continue
+                if not a.owners:
+                    res.append(("unknown", c, f"{a.name}: no owners in the profile on {src.env.get('CI_MERGE_REQUEST_TARGET_BRANCH_NAME', '?')} "
+                                              "— set owners, then re-run this job"))
+                    continue
                 who = owners_usernames(src, a.owners, notes)
                 hit = sorted(approved & who)
                 res.append(("ok", c, f"{a.name}: approved by @{hit[0]}") if hit else
@@ -185,9 +189,17 @@ def main(src: Sources | None = None, out=print) -> int:
     areas = dict(prior["areas"])
     for k, v in req.areas.items():
         areas.setdefault(k, v)
-    out(f"avflow-risk-check · gate: {profile.gate} · profile from {target} · {len(files)} changed files · "
+    origin = {"target": f" · gate script from {target}",
+              "branch": f" · gate script from this branch ({target} has none yet)",
+              "branch-unverified": f" · gate script from this branch (could not fetch {target})"
+              }.get(env.get("AVFLOW_GATE_SCRIPT", ""), "")
+    out(f"avflow-risk-check · gate: {profile.gate} · profile from {target}{origin} · {len(files)} changed files · "
         f"tickets: {', '.join('#' + str(i) for i in ids) or 'none'}")
     out("Risk areas: " + (", ".join(f"{k} ({v})" for k, v in areas.items()) or "none — standard flow"))
+    gate_changed = risk.gate_files(files)
+    if gate_changed:
+        out("Gate files: this MR changes the avflow gate / the pipeline: " + ", ".join(gate_changed)
+            + " — a code owner should approve it.")
     if risk.PROFILE.as_posix() in files:
         out(f"Note: this MR changes {risk.PROFILE.as_posix()}; the new profile applies after the merge.")
     results = verify(src, profile, areas, checks, notes)

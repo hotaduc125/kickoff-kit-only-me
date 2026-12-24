@@ -181,10 +181,15 @@ class RedmineAdapter:
                 "\n(avflow fields kept in this private note: no custom field in this Redmine)"
             self._req("PUT", f"/issues/{ticket_id}.json", json={"issue": {"notes": note, "private_notes": True}})
 
+    def avflow_journals(self, ticket_id: int) -> list[dict]:
+        """Every PRIVATE note that contains the avflow marker as {"notes", "created_on"}, oldest first (public ones never count)."""
+        return [{"notes": j["notes"], "created_on": j.get("created_on") or ""}
+                for j in self._issue(ticket_id, include="journals").get("journals", []) or []
+                if j.get("private_notes") and self.MARKER in (j.get("notes") or "")]
+
     def avflow_notes(self, ticket_id: int) -> list[str]:
         """Full text of every PRIVATE note that contains the avflow marker, oldest first (public ones never count)."""
-        return [j["notes"] for j in self._issue(ticket_id, include="journals").get("journals", []) or []
-                if j.get("private_notes") and self.MARKER in (j.get("notes") or "")]
+        return [j["notes"] for j in self.avflow_journals(ticket_id)]
 
     def set_status(self, ticket_id: int, logical: str, note: str) -> None:
         name = {"in_progress": self.cfg.status_in_progress, "in_review": self.cfg.status_in_review}[logical]

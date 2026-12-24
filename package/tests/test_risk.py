@@ -1,4 +1,5 @@
 """The project's risk profile (.avflow/project.toml): validation, path matching, required checks."""
+import json
 from datetime import date
 
 import pytest
@@ -70,9 +71,13 @@ def test_valid_profile_has_no_problems():
     assert p.problems == [] and [a.name for a in p.areas] == ["Machine control", "Build and CI", "Payments"]
 
 
+def test_code_owner_without_owners_is_a_warning_not_a_problem():
+    p = risk.parse('[[risk.area]]\nname = "A"\npaths = ["x/**"]\nchecks = ["code-owner"]')
+    assert p.problems == [] and any("owners" in w and "cannot verify" in w for w in p.warnings)
+
+
 @pytest.mark.parametrize("bad,needle", [
     ('[[risk.area]]\nname = "A"\npaths = ["x/**"]\nchecks = ["telepathy"]', "unknown check"),
-    ('[[risk.area]]\nname = "A"\npaths = ["x/**"]\nchecks = ["code-owner"]', "owners"),
     ('[[risk.area]]\nname = "A"\nchecks = ["independent-review"]\n[[risk.area]]\nname = "a"\nchecks = ["independent-review"]', "twice"),
     ('[[risk.area]]\nname = "Other high risk"\nchecks = ["independent-review"]', "reserved"),
     ('[[risk.area]]\nname = "None"\nchecks = ["independent-review"]', "reserved"),
@@ -191,3 +196,52 @@ def test_grow_only_adds_and_keeps_order():
 def test_describe_check():
     assert "Tested" in risk.describe("checklist:Tested on the bench")
     assert risk.describe("plan-confirmation").startswith("Plan confirmation")
+
+
+# ---------- the CI gate's own files
+def test_gate_files_picks_pipeline_profile_scripts_and_codeowners():
+    files = ["src/a.py", ".gitlab-ci.yml", ".gitlab-ci.avflow.yml", ".avflow/project.toml",
+             "ci/avflow_risk_check.py", "ci/build.sh", "CODEOWNERS", "docs/CODEOWNERS", "README.md"]
+    assert risk.gate_files(files) == [".gitlab-ci.yml", ".gitlab-ci.avflow.yml", ".avflow/project.toml",
+                                      "ci/avflow_risk_check.py", "CODEOWNERS", "docs/CODEOWNERS"]
+
+
+def test_gate_files_normalises_paths():
+    assert risk.gate_files(["ci\\avflow_risk.py", "./.gitlab-ci.yml"]) == ["ci/avflow_risk.py", ".gitlab-ci.yml"]
+
+
+def test_gate_coverage_of_a_rendered_profile_is_complete():
+    assert risk.gate_coverage_gaps(risk.parse(risk.render_profile("x", []))) == []
+
+
+def test_gate_coverage_gaps_when_build_and_ci_is_narrowed_or_removed():
+    narrowed = '[[risk.area]]\nname = "Build and CI"\npaths = [".gitlab-ci.yml"]\nchecks = ["independent-review"]'
+    assert risk.gate_coverage_gaps(risk.parse(narrowed)) == [".gitlab-ci.avflow.yml", ".avflow/project.toml",
+                                                             "ci/avflow_risk_check.py", "ci/avflow_risk.py", "CODEOWNERS"]
+    assert risk.gate_coverage_gaps(risk.parse("")) == list(risk.GATE_SAMPLES)
+
+
+# ---------- the usage note ([avflow] usage {...}, private, written by code only)
+def test_usage_from_notes_takes_the_latest_valid_note():
+    old = risk.USAGE + json.dumps({"v": 1, "sessions": 1}) + "\n### table"
+    new = risk.USAGE + json.dumps({"v": 1, "sessions": 2})
+    assert risk.usage_from_notes([old, "plain", risk.USAGE + "{broken", new])["sessions"] == 2
+    assert risk.usage_from_notes([risk.USAGE + "[1, 2]"]) is None and risk.usage_from_notes([]) is None
+
+
+def test_usage_lines_are_not_marker_fields():
+    note = risk.USAGE + json.dumps({"v": 1, "skills": {"x risk-area=Payments": "main", "hotspot=src/a.cs": "main"}})
+    assert risk.marker_fields([note]) == {"risk_areas": []}
+
+
+def test_usage_notes_do_not_count_as_required_stages():
+    assert risk.required_from_notes([risk.USAGE + json.dumps({"v": 1})])["stages"] == []
+
+
+def test_notes_with_odd_json_shapes_are_skipped_not_raised():
+    bad = [risk.REQUIRED + '{"checks": 5, "areas": [1], "gaps": "x"}',
+           risk.REQUIRED + "[" * 100000, risk.USAGE + "[" * 100000,
+           risk.REQUIRED + '{"checks": ["code-owner"], "areas": {"P": "ticket"}, "gaps": ["g"], "stage": "plan"}']
+    r = risk.required_from_notes(bad)
+    assert r["checks"] == ["code-owner"] and r["areas"] == {"P": "ticket"} and r["gaps"] == ["g"]
+    assert risk.usage_from_notes(bad) is None

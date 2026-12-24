@@ -20,6 +20,7 @@ else:  # pragma: no cover
 PROFILE = Path(".avflow") / "project.toml"
 MARKER = "[avflow]"                  # private ticket notes written by avflow's tools start their first line with it
 REQUIRED = MARKER + " required "     # … followed by JSON: {"stage", "areas", "checks", "gaps"}
+USAGE = MARKER + " usage "           # … followed by JSON: {"v": 1, …} (per-ticket usage counts, see usage.py)
 GATES = ("report", "fail")
 OTHER = "Other high risk"
 NONE = "None"
@@ -134,13 +135,29 @@ def marker_fields(private_notes: list[str]) -> dict:
         if MARKER not in (text or ""):
             continue
         line = next((l for l in text.splitlines() if l.strip().startswith(MARKER)), "")
-        if line.startswith(REQUIRED):
+        if line.startswith(REQUIRED) or line.startswith(USAGE):
             continue
         for k, v in re.findall(r"(risk-area|hotspot)=([^·\s]+)", line):
             if k == "risk-area":
                 out["risk_areas"].append(v.replace("_", " "))
             else:
                 out["hotspot"] = None if v in ("none", "-") else v
+    return out
+
+
+def usage_from_notes(private_notes: list[str]) -> dict | None:
+    """The JSON of the LATEST private '[avflow] usage {…}' note (first line) that parses to a dict with "v"; None when none."""
+    out = None
+    for text in private_notes or []:
+        first = (text or "").split("\n", 1)[0]
+        if not first.startswith(USAGE):
+            continue
+        try:
+            d = json.loads(first[len(USAGE):])
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(d, dict) and "v" in d:
+            out = d
     return out
 
 
@@ -153,15 +170,16 @@ def required_from_notes(private_notes: list[str]) -> dict:
                 continue
             try:
                 d = json.loads(line[len(REQUIRED):])
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue
             if not isinstance(d, dict):
                 continue
-            out["checks"] = grow(out["checks"], [c for c in d.get("checks", []) if isinstance(c, str)])
-            for k, v in (d.get("areas") or {}).items():
+            checks, areas, gaps = d.get("checks"), d.get("areas"), d.get("gaps")
+            out["checks"] = grow(out["checks"], [c for c in checks if isinstance(c, str)] if isinstance(checks, list) else [])
+            for k, v in (areas.items() if isinstance(areas, dict) else ()):
                 out["areas"].setdefault(k, v)
             out["stages"].append(d.get("stage"))
-            out["gaps"] += [g for g in d.get("gaps", []) if isinstance(g, str) and g not in out["gaps"]]
+            out["gaps"] += [g for g in (gaps if isinstance(gaps, list) else []) if isinstance(g, str) and g not in out["gaps"]]
     return out
 
 
@@ -358,7 +376,8 @@ def parse(text: str) -> Profile:
         owners = str_list(where, a.get("owners", []), "owners")
         checks = checks_of(where, a.get("checks", []))
         if "code-owner" in checks and not owners:
-            p.problems.append(f"{where}: 'code-owner' needs owners (for example owners = [\"@lead\"])")
+            p.warnings.append(f"{where}: 'code-owner' needs owners \u2014 until they are set, the CI job cannot verify "
+                              f"the approval (for example owners = [\"@lead\"])")
         p.areas.append(Area(name, list(paths), list(owners), checks))
 
     if "other" in r:
@@ -524,9 +543,12 @@ def render_profile(name: str, stacks: list[str], today: date | None = None, pres
         "gate = \"report\"      # pilot: the CI job lists missing checks; \"fail\" makes it block the merge",
     ]
     for concern, title, paths in _preset_areas(stacks, presets):
+        checks = presets["checks"][concern]
+        owners_hint = ("# owners = [\"@username\"]   # needed: a person approves these changes (code-owner); "
+                       "then run `avflow risk sync`" if "code-owner" in checks else
+                       "# owners = [\"@username\"]   # then add \"code-owner\" to checks and run `avflow risk sync`")
         L += ["", "[[risk.area]]", f"name   = {json.dumps(title)}", f"paths  = {_toml_list(paths)}",
-              "# owners = [\"@username\"]   # then add \"code-owner\" to checks and run `avflow risk sync`",
-              f"checks = {_toml_list(presets['checks'][concern])}"]
+              owners_hint, f"checks = {_toml_list(checks)}"]
     sugg = [(st, x) for st in stacks for x in presets["preset"][st].get("suggested", [])]
     if sugg:
         L += ["", "# ---- Suggested by the stack presets: uncomment what applies to this project."]
@@ -561,6 +583,46 @@ def preset_drift(profile: Profile, presets: dict | None = None) -> dict[str, lis
         if missing:
             out[a.name] = missing
     return out
+
+
+def preset_check_drift(profile: Profile, presets: dict | None = None) -> dict[str, list[str]]:
+    """Checks a newer preset gives an area that the profile's area of the same name lacks (after a version bump).
+    The shared areas apply to every project, so this also reaches profiles without a stack."""
+    presets = presets or load_presets()
+    if profile.preset_version is None or profile.preset_version >= presets["version"]:
+        return {}
+    stacks = [x for x in profile.presets if x in presets["preset"]]
+    out = {}
+    for concern, title, _ in _preset_areas(stacks, presets):
+        a = profile.area(title)
+        if a is None:
+            continue                       # the project removed the area: its choice
+        missing = [c for c in presets["checks"][concern] if c not in a.checks]
+        if missing:
+            out[a.name] = missing
+    return out
+
+
+# ---------- the CI gate's own files: changing them is itself a high-risk change
+GATE_FILES: tuple[str, ...] = (".gitlab-ci.yml", ".gitlab-ci.*.yml", ".avflow/**", "ci/avflow_*", "CODEOWNERS",
+                               ".gitlab/CODEOWNERS", "docs/CODEOWNERS")
+GATE_SAMPLES: tuple[str, ...] = (".gitlab-ci.yml", ".gitlab-ci.avflow.yml", ".avflow/project.toml",
+                                 "ci/avflow_risk_check.py", "ci/avflow_risk.py", "CODEOWNERS")   # real files for the coverage check
+
+
+def gate_files(files: list[str]) -> list[str]:
+    """The given files that are the gate's own (pipeline, profile, avflow CI scripts, CODEOWNERS), in input order."""
+    out: list[str] = []
+    for f in files:
+        p = norm_path(f)
+        if p not in out and any(glob_match(g, p) for g in GATE_FILES):
+            out.append(p)
+    return out
+
+
+def gate_coverage_gaps(profile: Profile) -> list[str]:
+    """The gate samples that no risk area's paths cover: the profile would not flag a change to them."""
+    return [s for s in GATE_SAMPLES if not any(glob_match(g, s) for a in profile.areas for g in a.paths)]
 
 
 # ---------- generated files: CODEOWNERS block and the CI copy of this module

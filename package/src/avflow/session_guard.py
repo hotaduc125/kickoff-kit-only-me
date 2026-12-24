@@ -9,7 +9,9 @@ Two rules, team settings under [guards], both on by default:
 
 Only the agent's tool calls pass through here; the person is never blocked. Any unexpected input allows (exit 0);
 exit 2 only for a deliberate block, with the reason on stderr for the agent.
-State: ~/.avflow/sessions.json ({session_id: {"ticket": "12", "time": iso}}, entries older than 7 days dropped).
+State: ~/.avflow/sessions.json ({session_id: {"ticket": "12" (the latest), "time": iso, "tickets": ["11", "12"],
+"transcript_path": str | None}}), entries older than 60 days dropped when a start is recorded. Every successful start
+is recorded, whatever the one-ticket rule says; usage metrics read the file through `load_state`.
 """
 from __future__ import annotations
 
@@ -21,10 +23,10 @@ from pathlib import Path
 
 START_TICKET = "start_ticket"
 EXEMPT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".tif", ".tiff", ".heic", ".pdf", ".ipynb"}
-KEEP_DAYS = 7
+KEEP_DAYS = 60
 
 
-def _state(home: Path) -> dict:
+def load_state(home: Path) -> dict:
     try:
         data = json.loads((home / "sessions.json").read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else {}
@@ -43,7 +45,7 @@ def _save(home: Path, data: dict) -> None:
 
 
 def session_ticket(home: Path, session: str) -> str | None:
-    entry = _state(home).get(session)
+    entry = load_state(home).get(session)
     return str(entry.get("ticket")) if isinstance(entry, dict) and entry.get("ticket") is not None else None
 
 
@@ -59,8 +61,8 @@ def _started(response) -> bool:
     return "required_checks" in json.dumps(response, default=str)
 
 
-def _record(home: Path, session: str, ticket: str, now: datetime) -> None:
-    data = _state(home)
+def _record(home: Path, session: str, ticket: str, now: datetime, transcript_path: str | None = None) -> None:
+    data = load_state(home)
     fresh = {}
     for sid, entry in data.items():
         try:
@@ -68,17 +70,29 @@ def _record(home: Path, session: str, ticket: str, now: datetime) -> None:
                 fresh[sid] = entry
         except (TypeError, KeyError, ValueError):
             continue
-    fresh[session] = {"ticket": ticket, "time": now.isoformat(timespec="seconds")}
+    old = fresh.get(session)
+    old = old if isinstance(old, dict) else {}
+    tickets = old.get("tickets")
+    if not isinstance(tickets, list):
+        tickets = [str(old["ticket"])] if old.get("ticket") is not None else []
+    tickets = [str(t) for t in tickets]
+    if ticket not in tickets:
+        tickets.append(ticket)
+    path = transcript_path if isinstance(transcript_path, str) and transcript_path else old.get("transcript_path")
+    fresh[session] = {"ticket": ticket, "time": now.isoformat(timespec="seconds"), "tickets": tickets,
+                      "transcript_path": path}
     _save(home, fresh)
 
 
-def check_ticket(payload: dict, home: Path, now: datetime) -> str | None:
+def check_ticket(payload: dict, home: Path, now: datetime, cfg_one_ticket: bool = True) -> str | None:
     session, ticket = payload.get("session_id"), _ticket_id(payload.get("tool_input") or {})
     if not session or ticket is None:
         return None
     if payload.get("hook_event_name") == "PostToolUse":
         if _started(payload.get("tool_response")):
-            _record(home, session, ticket, now)
+            _record(home, session, ticket, now, payload.get("transcript_path"))
+        return None
+    if not cfg_one_ticket:
         return None
     current = session_ticket(home, session)
     if current and current != ticket:
@@ -109,8 +123,8 @@ def handle(payload: dict, cfg, home: Path, now: datetime | None = None) -> tuple
     tool = str(payload.get("tool_name") or "")
     now = now or datetime.now(timezone.utc)
     reason = None
-    if tool.endswith("__" + START_TICKET) and cfg.one_ticket_per_session:
-        reason = check_ticket(payload, home, now)
+    if tool.endswith("__" + START_TICKET):
+        reason = check_ticket(payload, home, now, cfg.one_ticket_per_session)
     elif tool == "Read" and payload.get("hook_event_name", "PreToolUse") == "PreToolUse":
         reason = check_read(payload.get("tool_input") or {}, cfg.max_read_kb)
     return (2, reason) if reason else (0, None)

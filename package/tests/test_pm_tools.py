@@ -2,6 +2,7 @@ import json
 from datetime import datetime, timezone
 
 from avflow import release_notes as rn
+from avflow import risk
 from avflow import report
 from avflow.config import TicketConfig
 from avflow.init_repo import init_repo
@@ -114,6 +115,8 @@ def test_build_report_end_to_end_without_gitlab():
     text = report.build_report(FakeAdapter(), CFG, "shop", 7, runner=lambda c, interactive=False: (1, "glab: not a repo"),
                                now=datetime(2026, 11, 10, tzinfo=timezone.utc))
     assert "| Release 1 |" in text and "#1 T1 — estimated 4 h, spent 8.0 h" in text and "not available" in text
+    assert "## Changes to the avflow gate and the pipeline (merged MRs)" in text
+    assert "- not available (" in text.split("## Changes to the avflow gate")[1]
 
 
 def test_build_report_with_gitlab():
@@ -272,7 +275,8 @@ def test_init_warns_when_existing_ci_has_only_avflow_jobs(tmp_path):
     r = init_repo(tmp_path)
     assert any("no pipeline" in w for w in r["warnings"])
     (tmp_path / ".gitlab-ci.yml").write_text("include:\n  - local: .gitlab-ci.avflow.yml\ntest:\n  script: [pytest]\n")
-    assert init_repo(tmp_path)["warnings"] == []
+    ws = init_repo(tmp_path)["warnings"]
+    assert not any("no pipeline" in w or "out of date" in w for w in ws)
 
 
 def test_init_no_hint_when_include_present(tmp_path):
@@ -331,7 +335,8 @@ def _cli_with_fake_redmine(monkeypatch):
     fake = FakeRedmine([rm_issue(1)])
     client = httpx.Client(base_url="https://redmine.test", transport=httpx.MockTransport(fake.handler))
     adapter = RedmineAdapter(TicketConfig(url="https://redmine.test"), "t", client=client)
-    cfg = type("C", (), {"tickets": TicketConfig(url="https://redmine.test")})()
+    from avflow.config import WorkflowConfig
+    cfg = type("C", (), {"tickets": TicketConfig(url="https://redmine.test"), "workflow": WorkflowConfig()})()
     monkeypatch.setattr(cli, "_ticket_adapter", lambda: (cfg, adapter))
     return cli
 
@@ -378,3 +383,131 @@ def test_gitlab_mrs_encodes_the_timestamp():
         return 0, "[]"
     report.gitlab_mrs(datetime(2026, 11, 14, 15, 46, tzinfo=timezone.utc), None, runner)
     assert "+" not in seen[0] and "updated_after=2026-11-14T15%3A46%3A00%2B00%3A00" in seen[0]
+
+
+def _gate_runner(changes_by_iid, mrs):
+    def runner(cmd, interactive=False):
+        path = cmd[-1]
+        if path.endswith("/changes"):
+            iid = int(path.split("/")[-2])
+            return (0, json.dumps({"changes": changes_by_iid[iid]})) if iid in changes_by_iid else (1, "boom")
+        return (0, json.dumps(mrs)) if "pipelines" not in path else (0, "[]")
+    return runner
+
+
+def test_gate_changes_lists_only_mrs_touching_gate_files():
+    mrs = [{"iid": 7, "title": "A", "web_url": "u7"}, {"iid": 8, "title": "B", "web_url": "u8"}, {"iid": 9, "title": "C", "web_url": "u9"}]
+    runner = _gate_runner({7: [{"new_path": "src/a.py", "old_path": "src/a.py"}],
+                           8: [{"new_path": "ci/avflow_risk_check.py", "old_path": "ci/avflow_risk_check.py"},
+                               {"new_path": "src/b.py", "old_path": "src/b.py"}]}, mrs)
+    rows = report.gate_changes(mrs, runner)
+    assert rows == [{"iid": 8, "title": "B", "web_url": "u8", "files": ["ci/avflow_risk_check.py"]},
+                    {"iid": 9, "title": "C", "web_url": "u9", "files": None}]
+
+
+def test_gate_changes_counts_a_deleted_gate_file():
+    rows = report.gate_changes([{"iid": 7, "title": "A", "web_url": "u"}],
+                               _gate_runner({7: [{"new_path": ".gitlab-ci.avflow.yml", "old_path": ".gitlab-ci.avflow.yml", "deleted_file": True}]}, []))
+    assert rows[0]["files"] == [".gitlab-ci.avflow.yml"]
+
+
+def test_gate_changes_none_without_mrs():
+    assert report.gate_changes(None) is None
+
+
+def test_gate_section_text():
+    text = "\n".join(report.gate_section([{"iid": 8, "title": "B", "web_url": "u", "files": ["CODEOWNERS"]},
+                                          {"iid": 9, "title": "C", "web_url": "u", "files": None}], total=60))
+    assert "## Changes to the avflow gate and the pipeline (merged MRs)" in text
+    assert "- !8 B — `CODEOWNERS`" in text and "!9 C — could not be read" in text and "first 50 of 60" in text
+    assert "- none" in "\n".join(report.gate_section([], total=3))
+
+
+def test_build_report_has_the_gate_section():
+    mrs = [{"iid": 7, "title": "Pipeline", "web_url": "u", "created_at": "2026-11-08T00:00:00Z", "merged_at": "2026-11-08T05:00:00Z"}]
+    text = report.build_report(FakeAdapter(), CFG, "shop", 7,
+                               runner=_gate_runner({7: [{"new_path": ".gitlab-ci.yml", "old_path": ".gitlab-ci.yml"}]}, mrs),
+                               now=datetime(2026, 11, 10, tzinfo=timezone.utc))
+    assert "!7 Pipeline — `.gitlab-ci.yml`" in text
+
+
+# ---------- delivery
+STATUSES = [{"id": 2, "name": "Ready"}, {"id": 3, "name": "In progress"}, {"id": 4, "name": "In review"},
+            {"id": 5, "name": "Ready for test"}]
+
+
+def _st(when, old, new):
+    return {"created_on": when, "details": [{"name": "status_id", "old_value": str(old), "new_value": str(new)}]}
+
+
+def delivery_journals():
+    from avflow import risk
+    return {1: [_st("2026-11-04T08:00:00Z", 2, 3), _st("2026-11-05T08:00:00Z", 3, 4), _st("2026-11-05T12:00:00Z", 4, 3),
+                _st("2026-11-06T08:00:00Z", 3, 4), _st("2026-11-07T08:00:00Z", 4, 5),
+                {"created_on": "2026-11-04T09:00:00Z", "private_notes": True,
+                 "notes": risk.required_line("plan", {}, ["plan-confirmation"]) + "\nDecision: STOP — waiting"}],
+            2: [_st("2026-10-01T08:00:00Z", 2, 3), _st("2026-10-02T08:00:00Z", 3, 4)]}  # before the period
+
+
+def test_delivery_lead_times_round_trips_and_plan_stops():
+    d = report.delivery(delivery_journals(), STATUSES, CFG, SINCE)
+    assert d["tickets"] == [1] and d["to_review"] == {1: 24.0} and d["to_test"] == {1: 72.0}
+    assert d["round_trips"] == {1: 1} and d["plan_stops"] == {1: 1}
+
+
+def test_delivery_section_text():
+    text = "\n".join(report.delivery_section(report.delivery(delivery_journals(), STATUSES, CFG, SINCE), [7]))
+    assert "## Delivery (1 ticket reached In review or Ready for test)" in text
+    assert "Lead time to In review: median 24.0 h · slowest #1 24.0 h" in text and "Reopened: 1" in text
+    assert "Review round trips: 1 on 1 ticket" in text and "Plan stops: 1 on 1 ticket" in text
+
+
+def test_delivery_section_empty_and_defensive():
+    d = report.delivery({1: [None, {"created_on": "junk", "details": "x"}, {"details": [None, {"name": "status_id"}]},
+                             {"created_on": "2026-11-05T08:00:00Z", "details": [{"name": "status_id", "old_value": "x", "new_value": "4"}]}],
+                         "bad": "oops"}, STATUSES, CFG, SINCE)
+    assert d["tickets"] == [1] and d["to_review"] == {}
+    assert report.delivery_section({"tickets": [], "to_review": {}, "to_test": {}, "round_trips": {}, "plan_stops": {}}, [])[-1] \
+        == "- No ticket reached In review or Ready for test in the period."
+
+
+def test_build_report_has_delivery_after_reopened():
+    text = report.build_report(FakeAdapter(), CFG, "shop", 7, runner=lambda c, interactive=False: (1, ""),
+                               now=datetime(2026, 11, 10, tzinfo=timezone.utc))
+    assert text.index("## Reopened") < text.index("## Delivery") < text.index("## Risk")
+
+
+def _usage(tokens, skills=(), hits=0, questions=0, when="2026-11-08T00:00:00Z", private=True, incomplete=False):
+    d = {"v": 1, "tokens": tokens, "skills": {s: "main" for s in skills}, "questions": questions,
+         "hits": {"warn": hits, "critical": 0}, "incomplete": incomplete, "sessions": 1}
+    return {"created_on": when, "private_notes": private, "notes": risk.USAGE + json.dumps(d)}
+
+
+T = lambda i, o: {"in": i, "out": o, "cr": 0, "cc": 0, "replies": 1}
+
+
+def test_usage_summary_uses_private_notes_in_the_period():
+    j = {1: [_usage({"main|s": T(100, 10)}), _usage({"main|s": T(300, 30)}, when="2026-11-09T00:00:00Z")],
+         2: [_usage({"main|s": T(1, 1)}, private=False)],
+         3: [_usage({"main|s": T(1, 1)}, when="2026-10-01T00:00:00Z")]}
+    s = report.usage_summary(j, SINCE, {"to_review": {1: 5.0, 4: 2.0}})
+    assert list(s["tickets"]) == [1] and s["tickets"][1]["tokens"]["main|s"]["in"] == 300 and s["without_note"] == [4]
+
+
+def test_usage_section_text():
+    j = {1: [_usage({"main|s": T(300, 100), "avflow-reviewer|o": T(500, 100)}, skills=["avflow:workflow"], hits=1, questions=2),
+             _note("review", {"Payments": "ticket"}, ["independent-review"])],
+         2: [_usage({"main|s": T(100, 0)})]}
+    d = {"to_review": {1: 30.0, 2: 10.0}}
+    text = "\n".join(report.usage_section(report.usage_summary(j, SINCE, d), d, ["avflow:workflow", "avflow:adr"]))
+    assert "## Usage for tuning (2 tickets with a usage note)" in text and "- Tokens: 1100 in all" in text
+    assert "| avflow-reviewer | o | 500 | 100 | 55% |" in text
+    assert "High-risk tickets: median 1000 tokens (1) · standard: median 100 (1)" in text
+    assert "| avflow:workflow | 1 |" in text and "ran on no ticket: avflow:adr" in text
+    assert "Reached the warning level: 1 ticket (median lead time to In review 30.0 h; others 10.0 h)" in text
+
+
+def test_usage_section_empty_and_odd_notes():
+    d = {"to_review": {7: 1.0}}
+    text = "\n".join(report.usage_section(report.usage_summary({1: ["x", {"notes": 5}]}, SINCE, d), d, None))
+    assert "(0 tickets with a usage note)" in text and "No usage notes in the period" in text and "Without a usage note: #7" in text

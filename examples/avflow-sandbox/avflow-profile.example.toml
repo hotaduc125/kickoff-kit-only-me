@@ -1,7 +1,7 @@
 # avflow-sandbox — the finished risk profile of test plan 0.2b (avflow 3.0).
 # After `avflow init` (test B1) writes .avflow/project.toml, copy this file over it, replace @colleague and @you
 # with real GitLab user names (the Machine control owner must not be the MR author), then `avflow risk sync` and
-# `avflow risk check`. Differences from what init writes: owners and code-owner on Build and CI, the two project
+# `avflow risk check`. Differences from what init writes: owners on Build and CI, the two project
 # areas (Machine control, Payments), and [risk.default] commented out (B8 tests it on its own).
 
 # Risk profile of this project — read by avflow's ticket tools, `avflow risk` and the CI job avflow-risk-check.
@@ -12,7 +12,7 @@
 [project]
 name = "avflow-sandbox"
 presets = ["python"]
-preset_version = 1
+preset_version = 2
 
 [ci]
 gate = "report"      # pilot: the CI job lists missing checks; "fail" makes it block the merge

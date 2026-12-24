@@ -8,11 +8,12 @@ from avflow.config import Config, MonitorConfig
 NOW = datetime(2026, 11, 10, 12, tzinfo=timezone.utc)
 
 
-def transcript(path, *usages, model="claude-opus-x"):
-    lines = [json.dumps({"type": "user", "message": {"role": "user", "content": "hi"}})]
+def transcript(path, *usages, model="claude-opus-x", branch=None):
+    extra = {"gitBranch": branch} if branch else {}
+    lines = [json.dumps({"type": "user", "message": {"role": "user", "content": "hi"}, **extra})]
     for inp, read, create in usages:
         lines.append(json.dumps({"type": "assistant", "message": {"model": model, "usage": {
-            "input_tokens": inp, "cache_read_input_tokens": read, "cache_creation_input_tokens": create, "output_tokens": 50}}}))
+            "input_tokens": inp, "cache_read_input_tokens": read, "cache_creation_input_tokens": create, "output_tokens": 50}}, **extra}))
     lines.append("not json")
     path.write_text("\n".join(lines) + "\n")
     return str(path)
@@ -22,6 +23,33 @@ def test_last_usage_reads_latest_reply(tmp_path):
     t = transcript(tmp_path / "t.jsonl", (100, 0, 0), (2000, 300000, 1000))
     assert monitor.last_usage(t) == (303000, "claude-opus-x")
     assert monitor.last_usage(str(tmp_path / "missing.jsonl")) == (None, None)
+
+
+def test_tail_facts_reads_the_branch_of_the_latest_entry(tmp_path):
+    t = transcript(tmp_path / "t.jsonl", (100, 0, 0), branch="feature/12-pause")
+    assert monitor.tail_facts(t) == {"tokens": 100, "model": "claude-opus-x", "branch": "feature/12-pause"}
+    assert monitor.tail_facts(None) == {"tokens": None, "model": None, "branch": None}
+
+
+def test_main_lines_carry_transcript_and_branch(tmp_path):
+    t = transcript(tmp_path / "t.jsonl", (1000, 0, 0), branch="feature/12-pause")
+    monitor.handle({"hook_event_name": "Stop", "session_id": "s1", "transcript_path": t}, MonitorConfig(), tmp_path, NOW)
+    e = json.loads((tmp_path / "usage.log").read_text().splitlines()[-1])
+    assert e["transcript"] == t and e["branch"] == "feature/12-pause"
+
+
+def test_subagent_stop_carries_its_transcript(tmp_path):
+    t = transcript(tmp_path / "a.jsonl", (10, 0, 0))
+    monitor.handle({"hook_event_name": "SubagentStop", "session_id": "s1", "agent_type": "avflow-reviewer",
+                    "agent_transcript_path": t}, MonitorConfig(), tmp_path, NOW)
+    assert json.loads((tmp_path / "usage.log").read_text().splitlines()[-1])["transcript"] == t
+
+
+def test_missing_transcript_still_logs_and_allows(tmp_path):
+    code, out = monitor.handle({"hook_event_name": "UserPromptSubmit", "session_id": "s1",
+                                "transcript_path": str(tmp_path / "gone.jsonl")}, MonitorConfig(), tmp_path, NOW)
+    e = json.loads((tmp_path / "usage.log").read_text().splitlines()[-1])
+    assert (code, out) == (0, None) and e["branch"] is None and e["transcript"].endswith("gone.jsonl")
 
 
 def test_levels():

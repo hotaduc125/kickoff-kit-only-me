@@ -18,8 +18,10 @@ checks = ["code-owner"]
 
 
 class FakeRepo:
-    def __init__(self, profile=SAMPLE, files=(), target="develop", post_error=None):
+    def __init__(self, profile=SAMPLE, files=(), target="develop", post_error=None,
+                 source="feature/12-pause", branch="feature/12-pause"):
         self.profile_text, self.files, self.target, self.post_error = profile, list(files), target, post_error
+        self.source, self.branch = source, branch
         self.posted, self.bases, self.description = [], [], ""
 
     def profile(self):
@@ -29,6 +31,12 @@ class FakeRepo:
 
     def mr_target(self, url):
         return self.target
+
+    def mr_source(self, url):
+        return self.source
+
+    def current_branch(self):
+        return self.branch
 
     def changed_files(self, base=None):
         self.bases.append(base)

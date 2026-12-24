@@ -1,14 +1,14 @@
 # avflow stack presets — written into a project's .avflow/project.toml by `avflow init` (a copy the project owns).
 # Bump `version` whenever a preset gains paths: `avflow risk check` then tells projects what to add.
 # The domain decides WHICH concerns are risky; a stack only says WHERE some of them live.
-version = 1
+version = 2
 
 # Checks for the areas built from the presets (decided Nov 13, 2026; see docs/decisions.md).
 [checks]
 dependencies   = ["independent-review"]
 migrations     = ["plan-confirmation", "independent-review", "checklist:Migration and rollback tested on a copy of the data"]
 configuration  = ["independent-review"]
-ci             = ["independent-review"]
+ci             = ["independent-review", "code-owner"]
 infrastructure = ["plan-confirmation", "independent-review"]
 
 # Shared by every project, whatever the stack.

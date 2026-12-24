@@ -129,6 +129,7 @@ In a clone of `avflow-sandbox` on a new feature branch (`git switch -c windows-t
 | 8.6 | Sync | `avflow risk sync` | `CODEOWNERS updated from the profile`; the avflow block lists `/src/sandbox/machine.py @colleague` (or the paths in the profile) with forward slashes |
 | 8.7 | Sync again | `avflow risk sync` | `already up to date` |
 | 8.8 | Report | `avflow report --days 7` | prints without an encoding error; a `## Risk` section if any ticket was reviewed in the period |
+| 8.8b | Usage note | after a ticket is submitted on this PC (`submit_for_review`), open its latest private note | `[avflow] usage {…}` with `"incomplete": false` and `sessions` ≥ 1 (the transcript paths in `usage.log` / `sessions.json` use backslashes) |
 | 8.9 | Clean up | `git switch develop`; `git branch -D windows-test` | — |
 
 ## 9. Update from an older version (on a PC that still has 3.0.1 or 2.6.x)

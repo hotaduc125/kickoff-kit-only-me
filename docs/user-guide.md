@@ -117,6 +117,7 @@ Open a terminal in the project repository (latest `develop`), run `claude`, then
 4. **The agent implements** with the team's workflow (the `workflow` skill guides each step): the planner subagent plans larger or risky work, the implementer writes the tests first and the code.
 5. **The agent opens the merge request** from branch `feature/<id>-<name>`, with `Refs #<id>` in the title, and waits for its first pipeline — fixing the cause until it is green, never weakening a test. Then it lists the **final required checks** from the files the branch really changed (`review_requirements`), posts them on the MR and the ticket, writes the checklist items into an avflow section of the MR description, does its own checks — for `independent-review`, the reviewer subagent's two-stage review (spec, then code quality), posted as an MR note — and only then moves the ticket to **In review**. Owner approvals and checklist items are for people; the agent never ticks them.
 6. **A person reviews and merges**, after the required checks are done. The CI job **`avflow-risk-check`** shows on every merge request which checks are done and which are missing (see *The CI gate* below). Code owners: after approving, **re-run that job** — an approval does not start a pipeline. The agent never merges, and cannot push to `develop` or `main`. After the merge, the project's CI job moves the ticket to **Ready for test** with a private note linking the commit and the pipeline — or, in projects without that job, a person does it.
+   When it moves the ticket to In review, `submit_for_review` also records the ticket's token usage as a private note (counts only; you do nothing).
 7. **At the end of the session**, ask the agent for a **handoff** (what was done, what is left, how to verify) as a private note. Then **type `/clear` before the next ticket** (or open a new session): avflow allows one ticket per session, and refuses to start a second one in the same session.
 8. **After testing or acceptance**, a person moves the ticket to **Resolved**, then **Closed**.
 
@@ -182,8 +183,20 @@ with *Pipelines must succeed* the merge is blocked. The job reads approvals, not
 GitLab API with **`AVFLOW_GITLAB_TOKEN`** (below); without it, those checks show as not verifiable. Works on GitLab Free
 and Premium; on Premium you can also turn on *Require approval from code owners*.
 
-Limits to know: the review note and the ticks cannot prove who wrote them (the human reviewer still looks), and a profile
-change in a merge request applies only after it is merged.
+**The gate script comes from the target branch.** The job fetches the merge request's target branch and runs that
+branch's `ci/avflow_risk_check.py` and `ci/avflow_risk.py`, so a merge request that edits the gate cannot pass itself.
+The log says where the script came from: the target branch; this branch because the target has no copy yet (the first
+merge request that adds avflow); or this branch because the fetch failed (*could not fetch <target>*) — in the last
+two cases the gate is not independent, look at the change by hand.
+
+**The `Gate files:` line.** When a merge request changes the pipeline (`.gitlab-ci*.yml`), the profile (`.avflow/`), the
+avflow CI scripts or CODEOWNERS, the log names those files. The *Build and CI* area (preset v2) requires `code-owner`, so
+a person approves them. That area needs `owners`: without them the check cannot be verified, `avflow risk check` warns,
+and with `gate = "fail"` the merge request is blocked.
+
+Limits to know: the review note and the ticks cannot prove who wrote them (the human reviewer still looks), a profile
+change in a merge request applies only after it is merged, and on GitLab Free nothing stops someone from editing the
+pipeline YAML itself — which is why gate changes are listed in the log and in the PM report.
 
 ## Writing tickets avflow can work with
 
@@ -295,6 +308,8 @@ The orchestrator (your main session) is checked before every prompt. Each subage
 
 **See the history:** `avflow usage` (or `avflow usage --days 30`) lists your sessions with their peak context and model, the subagent calls per subagent and model, how often the warning and the limit were reached, and **daily totals** for this machine (sessions, turns, subagent calls, context carried — an estimate). `avflow check` mentions it when the thresholds were reached recently. Your plan's real usage is shown by **`/usage`** in Claude Code.
 
+**What is logged:** each main-session line in `~/.avflow/usage.log` also holds the transcript path and the git branch (subagent lines hold their transcript path). avflow uses them to find the sessions that worked on a ticket (see *For the PM*); no content is logged.
+
 **Session guards** keep sessions small (team settings `[guards]`, both on by default):
 
 - **One ticket per session.** Starting a second ticket in the same session is refused: *"This session is working on #12. Type /clear or open a new session to work on #15."* Reading other tickets (for example a blocker) is fine.
@@ -400,7 +415,7 @@ rewrites only `.gitlab-ci.avflow.yml` and `ci/avflow_*.py`; do not edit those fi
 `avflow risk check` warn when they are out of date. An out-of-date `avflow-ready-for-test` job is the usual reason a
 ticket stays *In review* after its merge request is merged: the job's log in the `develop` pipeline says why.
 
-Then review `.avflow/project.toml` (areas, owners), run `avflow risk check` and `avflow risk sync`, fill in the TODOs in `CLAUDE.md` (build and test commands; test environments, languages and project skills), protect `main` and `develop` in GitLab (no direct push) and turn on *Pipelines must succeed* (Settings → Merge requests; `avflow init` cannot set it), check that the first merge request gets a pipeline, and set the CI/CD variables:
+Then review `.avflow/project.toml` (areas, **owners** — set `owners` for *Build and CI*, whose changes need a code owner), run `avflow risk check` and `avflow risk sync`, fill in the TODOs in `CLAUDE.md` (build and test commands; test environments, languages and project skills), protect `main` and `develop` in GitLab (no direct push) and turn on *Pipelines must succeed* (Settings → Merge requests; `avflow init` cannot set it), check that the first merge request gets a pipeline, and set the CI/CD variables:
 
 | Variable | Value |
 | --- | --- |
@@ -426,9 +441,38 @@ Two read-only commands turn tickets and merge requests into the documents a PM n
 | `avflow release-notes --from <previous-tag> [--to <commit>] [--out notes.md]` | Release notes from the tickets referenced by the commits, high-risk tickets first and marked with their risk areas (for example **[Machine control]**), an acceptance checklist skeleton, and warnings for commits without a ticket or tickets not yet *Ready for test* |
 | `avflow report --project <identifier> [--days 7] [--out report.md]` | Weekly report: progress per release, tickets over estimate by more than 50%, tickets reopened in the period, the **risk** of the changes reviewed in the period (share of high-risk changes, tickets per risk area and where the area was found — ticket, plan or only at review — and profile gaps), and — when run inside the repository with `glab` signed in — merged merge requests, median time to merge and first-pipeline success |
 
+Since 3.2.0 the report also has two sections for tuning the process (below).
+
 `<identifier>` is the project's identifier in the ticket system — the short name in its URL (`…/projects/<identifier>`),
 not its display name; its number also works. An unknown project gives a message listing the projects your account can
 see. Set a default project once with `avflow config --edit` (`project` under `[tickets]`).
+
+When run inside the repository with `glab` signed in, the report also has a section **Changes to the avflow gate or
+the pipeline**: merged merge requests (up to 50 looked up) that changed the pipeline, the profile, the avflow CI scripts
+or CODEOWNERS, with the files each changed. Check there that a person approved each. Known limit: GitLab's `/changes` can truncate
+very large merge requests, so the report may miss a gate file in one; check a very large merge request by hand.
+
+**Delivery and usage.** `submit_for_review` writes a private `[avflow] usage` note on the ticket: tokens per role and
+model, skills used, questions asked of the person, context-threshold hits and peak context. Counts only: no content, no
+paths. It is read from the transcripts of the sessions that worked on the ticket, on the submitter's machine (the
+note's `sessions` shows if some were not counted), and a re-submit writes a cumulative note. Sessions are linked to the ticket through the session-guard hook, which is
+installed only when at least one guard rule is on; with both rules off they are linked by branch only. The report reads it:
+
+- **Delivery** — median and slowest lead time to *In review* and to *Ready for test*, review round trips, plan stops.
+  Many round trips or plan stops point at tickets or plans that are too thin.
+- **Usage for tuning** — tokens per ticket (median, total), role by model share (is the Opus reviewer worth its
+  share? does the Sonnet implementer carry most?), high-risk vs standard tickets, skills that ran on how many tickets
+  and installed skills that ran on none (try removing one for a week), tickets that hit the warning or limit
+  thresholds and their lead time, questions per ticket, tickets without a note.
+
+Use it to adjust `[models]`, the skill set and the monitor thresholds in the team settings. The numbers are an estimate
+from transcripts: compare with `/usage` before drawing conclusions from small differences. The first reply of a ticket
+(the one that calls `start_ticket`) is not counted.
+
+**Rollout of the target-branch gate:** after `avflow update`, each project runs `avflow init --update-ci` on a branch
+and merges the result; until then its pipeline still runs the script from the merge request's branch. Do this in order: update every member first (members still on 3.1 treat `code-owner` without owners as a profile
+problem and cannot start tickets), then refresh the project's CI files, and only then give *Build and CI* `code-owner`
+without owners or run `avflow init` for a new project.
 
 The risk section reads the private notes avflow writes at start, plan and review, so it covers the tickets that reached
 `review_requirements` in the period. Areas found **only at review** mean the ticket and the plan missed a risk: improve

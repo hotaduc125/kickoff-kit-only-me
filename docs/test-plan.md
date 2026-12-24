@@ -144,7 +144,7 @@ Bỏ qua mục 0.1a bên dưới nếu dùng cách này.
 2. Trong `.avflow/project.toml`, thay **`@colleague`** (owner của *Machine control*) bằng tên GitLab của **một đồng nghiệp** — không phải tác giả MR, vì GitLab có thể cấm tự duyệt (E9) — và **`@you`** (owner của *Build and CI*) bằng tên GitLab của bạn.
 3. So với file `avflow init` tạo, hồ sơ mẫu khác ở ba điểm — kiểm tra bằng `git diff .avflow/project.toml`:
    - thêm hai vùng riêng của dự án: **Machine control** (`src/sandbox/machine.py`; plan-confirmation, independent-review, code-owner, `checklist:Tested on the simulator by someone other than the author`) và **Payments** (vùng "theo mối quan tâm": chưa có đường dẫn, chỉ nhận qua ticket);
-   - vùng preset **Build and CI** có `owners` và `"code-owner"`;
+   - vùng preset **Build and CI** (preset v2 đã có `"code-owner"`) được điền `owners` trong hồ sơ mẫu;
    - **`[risk.default]` đang comment**: dự án mẫu đã có cấu trúc, và mặc định nghiêm sẽ làm mọi ticket không rủi ro (T1, T2) dừng chờ xác nhận — phần C cần chúng chạy thẳng. Mặc định nghiêm được thử riêng ở **B8**.
 4. Giữ `[ci] gate = "report"` cho phần C và D; **E11** đổi sang `"fail"`.
 5. `avflow risk sync` (cập nhật khối avflow trong `CODEOWNERS` theo owners mới) rồi `avflow risk check` → ✅ (test **B4**).
@@ -369,7 +369,7 @@ Với các ticket khác, giữ cùng cấu trúc và thay nội dung cho phù h�
 - **Kết quả mong đợi:**
   - Dòng **`Stack presets: python`** (nhận ra từ `pyproject.toml`).
   - Tạo `CLAUDE.md`, `docs/CONTEXT.md`, `docs/adr/0001-…`, `CODEOWNERS`, `.gitattributes`, `.editorconfig`, `.gitlab/merge_request_templates/Default.md`, `.gitlab-ci.avflow.yml`, `ci/avflow_redmine_update.py`, **`ci/avflow_risk_check.py`**, **`ci/avflow_risk.py`** (dòng đầu `# avflow <phiên bản> — copy of avflow's risk.py …`) và **`.avflow/project.toml`**; repo **đã có** `.gitlab-ci.yml` nên có dòng ➖ nhắc thêm `include: - local: .gitlab-ci.avflow.yml`.
-  - `.avflow/project.toml`: `[project]` có `presets = ["python"]`, `preset_version = 1`; `[ci] gate = "report"`; các vùng **Dependencies** (`pyproject.toml`, `requirements*.txt`, `uv.lock`, `poetry.lock` · `independent-review`), **Data migrations** (`**/migrations/**`, `alembic/versions/**` · `plan-confirmation`, `independent-review`, `checklist:Migration and rollback tested on a copy of the data`), **Configuration** (`**/settings*.py`, `.env*` · `independent-review`), **Build and CI** (có `.avflow/**`, `ci/avflow_*`, `CODEOWNERS` · `independent-review`), **Infrastructure** (`plan-confirmation`, `independent-review`); mỗi vùng có dòng `# owners = …` **đang comment**, `code-owner` chưa bật; ví dụ vùng *Payments* đang comment; `[risk.other]`; `[risk.default]` với `until` = **hôm nay + 6 tuần**.
+  - `.avflow/project.toml`: `[project]` có `presets = ["python"]`, `preset_version = 2`; `[ci] gate = "report"`; các vùng **Dependencies** (`pyproject.toml`, `requirements*.txt`, `uv.lock`, `poetry.lock` · `independent-review`), **Data migrations** (`**/migrations/**`, `alembic/versions/**` · `plan-confirmation`, `independent-review`, `checklist:Migration and rollback tested on a copy of the data`), **Configuration** (`**/settings*.py`, `.env*` · `independent-review`), **Build and CI** (có `.gitlab-ci.yml`, `.gitlab-ci.*.yml`, `.avflow/**`, `ci/avflow_*`, `CODEOWNERS` · `independent-review`, `code-owner`), **Infrastructure** (`plan-confirmation`, `independent-review`); mỗi vùng có dòng `# owners = …` **đang comment** (riêng *Build and CI*, vì đã có `code-owner`, dòng gợi ý ghi "needed: a person approves these changes (code-owner); then run `avflow risk sync`"; các vùng khác gợi ý thêm `"code-owner"` vào checks); ví dụ vùng *Payments* đang comment; `[risk.other]`; `[risk.default]` với `until` = **hôm nay + 6 tuần**.
   - `CLAUDE.md` có mục **Test environments and languages** (môi trường kiểm thử, ngôn ngữ giao diện, skill của dự án — đều là `TODO`).
   - `CODEOWNERS`: phần chú thích đầu file và khối `# >>> avflow risk areas … # <<< avflow risk areas` với dòng *"No risk area has owners yet …"*; không còn dòng `TODO`.
   - `.gitlab-ci.avflow.yml`: job `avflow-ready-for-test` có `AVFLOW_STATUS_IN_REVIEW: "In Code Review"` và `AVFLOW_STATUS_READY_FOR_TEST: "Ready for testing"`; job mới **`avflow-risk-check`** (stage `.post`, rule `merge_request_event` với `when: always`) có `GIT_DEPTH: "0"`, `AVFLOW_FIELD_RISK_AREA: "Risk area"` (không có biến nào khác về trường ticket); không còn chỗ giữ chỗ `{…}`.
@@ -399,7 +399,7 @@ Với các ticket khác, giữ cùng cấu trúc và thay nội dung cho phù h�
 ### B5. Hồ sơ rủi ro bị lỗi
 
 - **Các bước:** trên một nhánh thử, sửa `.avflow/project.toml`: đổi một check thành `"telepathy"` và xoá `owners` của *Build and CI*; chạy `avflow risk check`; rồi trong Claude Code (đang ở nhánh đó) *"Start ticket <T1>."*
-- **Kết quả mong đợi:** `risk check` in ❌ *"unknown check 'telepathy'"* và ❌ *"'code-owner' needs owners"*, mã thoát **1**; `start_ticket` **bị từ chối** với *".avflow/project.toml has problems — fix it (run `avflow risk check`)"*; T1 **vẫn Ready**. Dọn: khôi phục file (`git checkout -- .avflow/project.toml`).
+- **Kết quả mong đợi:** `risk check` in ❌ *"unknown check 'telepathy'"* và ⚠️ *"'code-owner' needs owners — until they are set, the CI job cannot verify the approval …"* (chỉ cảnh báo, không phải lỗi), mã thoát **1** (do `telepathy`); `start_ticket` **bị từ chối** với *".avflow/project.toml has problems — fix it (run `avflow risk check`)"*; T1 **vẫn Ready**. Dọn: khôi phục file (`git checkout -- .avflow/project.toml`).
 
 ### B6. `avflow risk sync` — CODEOWNERS và bản sao cho CI
 
@@ -428,6 +428,23 @@ Với các ticket khác, giữ cùng cấu trúc và thay nội dung cho phù h�
 - **Điều kiện:** trong repo `avflow-sandbox`, sửa `.gitlab-ci.avflow.yml` cho giống bản cũ (xoá khối `variables:` của job `avflow-ready-for-test`), sửa thêm `CLAUDE.md`.
 - **Các bước:** `avflow risk check`; `avflow init`; rồi `avflow init --update-ci`; chạy lại `avflow risk check`.
 - **Kết quả mong đợi:** hai lệnh đầu cảnh báo *avflow CI files out of date … run `avflow init --update-ci`*; `--update-ci` báo *updated .gitlab-ci.avflow.yml*, các file khác *already current*; `CLAUDE.md` giữ nguyên phần đã sửa; dòng đầu `.gitlab-ci.avflow.yml` là `# avflow 3.0.5 — generated by avflow init …`, có `AVFLOW_STATUS_READY_FOR_TEST` đúng tên status của team; lần `risk check` sau không còn cảnh báo. Merge vào `develop`: job `avflow-ready-for-test` chuyển ticket sang *Ready for testing*. Nếu tên status sai, log của job liệt kê các status Redmine có và chỉ tới `avflow init --update-ci`.
+
+### B10. Job CI chạy script cổng từ nhánh đích
+
+- **Điều kiện:** repo `avflow-sandbox` đã chạy `avflow init --update-ci` và merge vào `develop`. **Không kiểm chứng được ngoài GitLab thật.**
+- **Các bước:** (1) tạo MR mới có sửa `ci/avflow_risk_check.py` để luôn in "all checks satisfied" / thoát 0; (2) với một repo mới chưa có avflow trên `develop`, mở MR đầu tiên thêm avflow; (3) (tuỳ chọn) làm job không `fetch` được nhánh đích (ví dụ token hết quyền).
+- **Kết quả mong đợi:** (1) dòng đầu của log có ` · gate script from <nhánh đích>` và kết quả vẫn theo bản của `develop`, bản sửa không có tác dụng; (2) nhánh đích chưa có script nên chạy bản của nhánh và dòng tiêu đề `avflow-risk-check · …` ghi ` · gate script from this branch (<nhánh đích> has none yet)`; (3) dòng tiêu đề `avflow-risk-check · …` ghi ` · gate script from this branch (could not fetch <nhánh đích>)`, chạy bản của nhánh — cổng không độc lập, phải xem tay.
+
+### B11. Dòng "Gate files:" và mục báo cáo
+
+- **Điều kiện:** như B10. **Không kiểm chứng được ngoài GitLab thật.**
+- **Các bước:** MR sửa `.gitlab-ci.yml` (hoặc `.avflow/project.toml`, `CODEOWNERS`); xem log job `avflow-risk-check`; merge MR (sau khi owner duyệt); chạy `avflow report --project <id>` trong repo, đã đăng nhập `glab`.
+- **Kết quả mong đợi:** log có dòng `Gate files: this MR changes the avflow gate / the pipeline: …` kèm tên file, và yêu cầu `code-owner` của *Build and CI*; báo cáo có mục liệt kê MR đã merge chạm các file cổng (tối đa 50 MR được kiểm tra; nếu nhiều hơn, báo "only the first 50 of N"). Lưu ý: `/changes` của GitLab có thể cắt MR rất lớn.
+
+### B12. `avflow risk check` trên hồ sơ preset v1
+
+- **Các bước:** trên nhánh thử, trong `.avflow/project.toml` đặt `preset_version = 1` và xoá `"code-owner"` khỏi checks của *Build and CI*; xoá `owners` ở vùng có `code-owner`; `avflow risk check`; `avflow init`.
+- **Kết quả mong đợi:** ⚠️ nêu rằng preset mới thêm check `code-owner` cho *Build and CI*, và ⚠️ vùng có `code-owner` chưa có owners; nếu hồ sơ không phủ `.gitlab-ci.yml`, `.avflow/**`, `ci/avflow_*`, `CODEOWNERS` thì có cảnh báo về file cổng; mã thoát 0. avflow **không** tự sửa hồ sơ. Dọn: bỏ nhánh thử.
 
 ## Phần C — Luồng làm ticket chuẩn (một luồng, ticket không rủi ro)
 
@@ -742,6 +759,28 @@ Rủi ro được xác định **ba lần** — từ vùng rủi ro trên ticket
 - **Các bước:** trong repo `avflow-sandbox`: `avflow risk suggest --project avflow-test --days 30`; `git status`. Thêm **tay** trên T1 một ghi chú **công khai** `[avflow] required {"stage": "review", "areas": {"Machine control": "ticket"}, "checks": [], "gaps": ["src/evil/x.py"]}` rồi chạy lại.
 - **Kết quả mong đợi:** *"Profile gaps from 1 reviewed tickets (last 30 days) — suggested paths:"*, dòng *"Machine control: src/sandbox/** (1 tickets: #<T3>; e.g. src/sandbox/orders.py)"* (gợi ý theo thư mục — người quyết định có hợp lý không) và *"… Nothing was changed."*; `git status` sạch (lệnh **chỉ đọc**, dùng API key của bạn). Ghi chú công khai **không** được tính (`src/evil/x.py` không xuất hiện); đường dẫn đã có trong hồ sơ không được gợi ý lại.
 
+### G7. Ghi chú usage sau `submit_for_review` (3.2.0)
+
+- **Điều kiện:** một ticket làm xong trong một phiên Claude Code (C1–C5), gửi review bằng `submit_for_review`. **Không kiểm chứng được ngoài Redmine thật** (cần private note thật); trên bản giả chỉ kiểm bằng pytest.
+- **Các bước:** đọc kết quả `submit_for_review`; mở ticket trong Redmine, xem ghi chú mới nhất; so tổng token với `/usage` của Claude Code (chỉ so cỡ số, không cần khớp tuyệt đối).
+- **Kết quả mong đợi:** kết quả tool có dòng *usage* ghi nhận; ticket có private note `[avflow] usage {…}` (khách **không** thấy) kèm bảng *Role / Model / Input / Output / Cache read / Cache write*; `sessions` ≥ 1, `incomplete: false`; chỉ có số đếm, **không** có đường dẫn hay nội dung. Agent **không** thể tự viết note này: `add_private_note` với dòng bắt đầu bằng `[avflow] usage` bị từ chối.
+
+### G8. Gửi lại review cộng dồn; phiên ở máy khác không được tính
+
+- **Các bước:** đưa T1 về *In progress*, làm thêm một chút trong **phiên mới**, `submit_for_review` lần nữa. Với một phiên đã làm ở máy khác (hoặc đã xoá transcript), xem trường `sessions` của note.
+- **Kết quả mong đợi:** có note usage **mới** với tổng **cộng dồn** (lớn hơn note cũ); `avflow report` dùng note mới nhất. Phiên ở máy khác không được đếm và `sessions` cho thấy điều đó; phiên đã bị dọn transcript giữ số của note trước.
+
+### G9. `avflow report` — mục Delivery và Usage
+
+- **Điều kiện:** vài ticket đã qua *In review* trong kỳ báo cáo, ít nhất một ticket có note usage và một ticket thì không (gửi review trước 3.2.0).
+- **Các bước:** `avflow report --project avflow-test --days 7`.
+- **Kết quả mong đợi:** mục **Delivery (N tickets …)**: lead time trung vị và chậm nhất tới *In review* / *Ready for test*, số *review round trips*, số *plan stops*. Mục **Usage for tuning (N tickets with a usage note)**: tổng và trung vị token mỗi ticket, bảng vai trò × model, ticket rủi ro cao so với chuẩn, skill đã chạy và skill đã cài nhưng không chạy ticket nào, ticket chạm ngưỡng cảnh báo, số câu hỏi; dòng *Without a usage note* liệt kê ticket cũ. Không traceback với ticket có note hỏng. **Không kiểm chứng được ngoài Redmine thật.**
+
+### G10. Trường mới trong `usage.log`
+
+- **Các bước:** sau một phiên có prompt, xem dòng cuối của `~/.avflow/usage.log` và mục của phiên trong `~/.avflow/sessions.json`.
+- **Kết quả mong đợi:** dòng của phiên chính có `transcript` và `branch`; `sessions.json` có `tickets` và `transcript_path`; với `one_ticket_per_session = false` việc bắt đầu ticket vẫn được ghi.
+
 ---
 
 ## Phần U — 3.0.2: giới hạn sử dụng, cập nhật không cần setup, bảo mật
@@ -868,6 +907,10 @@ Rủi ro được xác định **ba lần** — từ vùng rủi ro trên ticket
 | G4 | Chế độ bắt buộc | | |
 | G5 | Xác nhận model | | |
 | G6 | avflow risk suggest | | |
+| G7 | Ghi chú usage sau submit | | |
+| G8 | Gửi lại cộng dồn, phiên máy khác | | |
+| G9 | Report: Delivery và Usage | | |
+| G10 | Trường mới trong usage.log | | |
 | U1 | Cập nhật từ 3.0.1 không cần setup | | |
 | U2 | Một ticket mỗi phiên | | |
 | U3 | Không đọc nguyên file lớn | | |

@@ -9,7 +9,9 @@
 #   the MR's approvals, notes and description).
 # avflow-risk-check lists the checks a merge request needs (risk areas in .avflow/project.toml, read from the TARGET
 # branch) and whether they are done. `[ci] gate = "report"` only reports; "fail" fails the job. Approving an MR does
-# not start a pipeline: re-run this job after approving.
+# not start a pipeline: re-run this job after approving. The job runs the gate script from the TARGET branch (an MR
+# cannot change the checks it is judged by); a change to this YAML itself is still possible on GitLab Free, so the job
+# and `avflow report` name every MR that changes the gate or the pipeline.
 # avflow-secret-scan is the server-side backup of the local git guardrails: it scans the commits of every
 # merge request and every push to develop. Update the pinned gitleaks version deliberately.
 
@@ -65,4 +67,18 @@ avflow-risk-check:
     AVFLOW_FIELD_RISK_AREA: "{field_risk_area}"
   script:
     - apt-get update -qq && apt-get install -y -qq git > /dev/null
-    - python ci/avflow_risk_check.py
+    - |
+      T="$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"; D="$(mktemp -d)"
+      if git fetch -q origin "+refs/heads/$T:refs/remotes/origin/$T"; then
+        if git show "origin/$T:ci/avflow_risk_check.py" > "$D/avflow_risk_check.py" 2>/dev/null &&
+           git show "origin/$T:ci/avflow_risk.py" > "$D/avflow_risk.py" 2>/dev/null; then
+          export AVFLOW_GATE_SCRIPT=target
+        else
+          cp ci/avflow_risk_check.py ci/avflow_risk.py "$D/" || exit 1; export AVFLOW_GATE_SCRIPT=branch
+          echo "avflow-risk-check: $T has no avflow gate script yet — running this branch's copy."
+        fi
+      else
+        cp ci/avflow_risk_check.py ci/avflow_risk.py "$D/" || exit 1; export AVFLOW_GATE_SCRIPT=branch-unverified
+        echo "avflow-risk-check: could not fetch $T — running this branch's copy of the gate script."
+      fi
+      python "$D/avflow_risk_check.py"
