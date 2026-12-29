@@ -88,7 +88,11 @@ syncs the plugin to the marketplace repo, tags, and creates a GitHub Release wit
 
 ## Current state (Dec 2026)
 
-- **3.2.0 released Dec 24, 2026** (work on branch `usage-metrics-gate`, merged as PR #12): Part 2, the CI gate's own files
+- **3.3.0 released Dec 29, 2026**: `submit_for_review` refuses when `independent-review` is required and the merge
+  request has no approving `### avflow — independent review` note (same test as the CI gate; PR #15). Before the
+  gate blocks merges, IT must create a separate read-only Redmine account (the account given as `ci-reader` turned out
+  to be the reused CI bot).
+- 3.2.0 released Dec 24, 2026 (work on branch `usage-metrics-gate`, merged as PR #12): Part 2, the CI gate's own files
   (target-branch gate script, preset v2 `code-owner` for *Build and CI*, gate-file warnings, report section), and Part 1,
   usage and delivery metrics (`usage.py`, the private `[avflow] usage` note written by `submit_for_review`, report
   sections *Delivery* and *Usage for tuning*); design `docs/design/usage-metrics-and-gate-files.md`. Next: the pilot
