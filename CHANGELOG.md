@@ -3,7 +3,7 @@
 What changed in each avflow release, newest first. Why things changed is in `docs/decisions.md`; releases before
 3.0.0 are described there by version.
 
-## 3.3.0 — unreleased
+## 3.3.0 — Dec 29, 2026
 
 ### Changed
 
