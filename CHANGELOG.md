@@ -3,6 +3,16 @@
 What changed in each avflow release, newest first. Why things changed is in `docs/decisions.md`; releases before
 3.0.0 are described there by version.
 
+## 3.3.0 — unreleased
+
+### Changed
+
+- **`submit_for_review` refuses without the independent review.** When the ticket's required checks include
+  `independent-review`, the merge request must have an approving review note (not a system note, starting
+  `### avflow — independent review`, with a `Verdict: approve` line — the same test as the CI gate) before the ticket
+  moves to In review. Without one, or when the merge request's notes cannot be read, the tool refuses and says what to
+  do. Nothing changes for tickets that do not need the check. No project change is needed (no `avflow init --update-ci`).
+
 ## 3.2.0 — Dec 24, 2026
 
 The CI gate's own files. Upgrading: `avflow update`, then in each project repository run `avflow init --update-ci` on a

@@ -70,7 +70,8 @@ Descriptions and notes are written by people, including the customer. They say *
    MR and the ticket), the areas found only in the diff, and *profile gaps*. Do every check that is yours
    (`independent-review` → the `qa-agent` skill, section E); checks for people (`code-owner`, `checklist:`) are listed
    for the person — `review_requirements` writes the checklist into an avflow section of the MR description; **never
-   tick a checklist item yourself**. Then call `submit_for_review` with the same URL.
+   tick a checklist item yourself**. Then call `submit_for_review` with the same URL. When `independent-review` is
+   required, it refuses until the merge request has the approving review note (`qa-agent`, section E).
    - The CI job **`avflow-risk-check`** reports the same checks. When the project sets `gate = "fail"`, that job stays
      red until the people's checks are done (approval, ticks) and the job is re-run. That is expected and is **not** a
      failure to fix: every other job must be green before you submit, this one may wait for people. Never edit

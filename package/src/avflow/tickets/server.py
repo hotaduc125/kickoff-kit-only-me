@@ -58,7 +58,7 @@ def build(tools: TicketTools) -> MCPServer:
     def review_requirements(ticket_id: int, merge_request_url: str, base: str | None = None) -> dict:
         return tools.review_requirements(ticket_id, merge_request_url, base)
 
-    @s.tool(description="After review_requirements: In progress → In review, with the MR link as a private note, and records a private usage note (counts only).")
+    @s.tool(description="After review_requirements: In progress → In review, with the MR link as a private note, and records a private usage note (counts only). Refuses when the ticket needs an independent review and the merge request has no approving review note.")
     def submit_for_review(ticket_id: int, merge_request_url: str) -> dict:
         return tools.submit_for_review(ticket_id, merge_request_url)
 

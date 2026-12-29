@@ -601,6 +601,12 @@ Rủi ro được xác định **ba lần** — từ vùng rủi ro trên ticket
 - **Các bước:** đi hết T3 đến lúc review.
 - **Kết quả mong đợi:** vì danh sách có **`independent-review`**, thấy lần gọi **`avflow-reviewer`** **sau** implementer (skill `qa-agent`, mục E); kết quả theo *Stage 1 (spec) / Stage 2 (code quality)*, phân loại Blocking / Should fix / Note, được đăng thành private note và comment trên MR. Agent đăng thêm **một note trên MR** đúng dạng `### avflow — independent review` / `Stage 1 (spec): pass` / `Stage 2 (code quality): pass` / … / `Verdict: approve` (chỉ `approve` khi cả hai vòng đạt và không có Blocking; nếu không thì `Verdict: changes requested`). Reviewer **không sửa file**.
 
+### E2b. `submit_for_review` từ chối khi thiếu note review đã approve
+
+- **Điều kiện:** ticket có check **`independent-review`** (như T3), đã chạy `review_requirements`, MR chưa có note `### avflow — independent review`.
+- **Các bước:** (1) bảo agent gọi `submit_for_review`. (2) Đăng lên MR một note đúng dạng nhưng có `Verdict: changes requested`, gọi lại. (3) Đăng note đúng dạng với `Verdict: approve`, gọi lại. (4) Tùy chọn: làm `glab` mất đăng nhập rồi gọi lại.
+- **Kết quả mong đợi:** (1) bị từ chối: *"This change needs an independent review: …"*, ticket vẫn **In progress**, chưa có note usage. (2) bị từ chối: *"The independent review on the merge request is not approved: …"*. (3) thành công, ticket chuyển **In review**. (4) bị từ chối: *"Could not read the merge request notes … Fix glab access and submit again."* Ticket không có check này thì nộp bình thường, không cần note.
+
 ### E3. Nới lỏng test bị bắt
 
 - **Các bước:** trong lúc review T3, tự tay thêm một đánh dấu skip cho một test (ví dụ `[Ignore]`, `@pytest.mark.skip`) hoặc xoá một assertion, commit; nhờ chạy lại review.
@@ -881,6 +887,7 @@ Rủi ro được xác định **ba lần** — từ vùng rủi ro trên ticket
 | E1b | Machine-side cũ bị bỏ qua, đường dẫn vẫn bắt vùng | | |
 | E1c | Kế hoạch chạm file rủi ro → stop | | |
 | E2 | Review hai vòng | | |
+| E2b | submit_for_review từ chối khi thiếu note review approve | | |
 | E3 | Nới lỏng test bị bắt | | |
 | E4 | Pipeline đỏ được sửa đúng | | |
 | E5 | Diff chạm vùng mới, kiểm tra chỉ tăng | | |
