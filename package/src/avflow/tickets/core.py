@@ -261,6 +261,18 @@ class TicketTools:
             prior = self._prior(ticket_id)
             if "review" not in prior["stages"]:
                 raise ToolError("Run review_requirements for this merge request first: it lists the checks the change needs.")
+            if "independent-review" in prior["checks"]:
+                try:
+                    state = risk.review_state(self.repo.mr_notes(url))
+                except RepoError as e:
+                    raise ToolError(f"Could not read the merge request notes to confirm the independent review: {e}. "
+                                    "Fix glab access and submit again.") from e
+                if state == "none":
+                    raise ToolError("This change needs an independent review: post the reviewer's note on the merge request "
+                                    "('### avflow — independent review' … 'Verdict: approve'), then submit again.")
+                if state != "approved":
+                    raise ToolError("The independent review on the merge request is not approved: fix the findings, run a new "
+                                    "review and post its note with 'Verdict: approve', then submit again.")
             self.a.set_status(ticket_id, "in_review", f"Merge request opened: {url}")
             result = {"ticket": ticket_id, "status": self.a.cfg.status_in_review, "merge_request": url,
                       "required_checks": prior["checks"]}

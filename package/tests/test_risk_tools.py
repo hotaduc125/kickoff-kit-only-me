@@ -1,9 +1,11 @@
 """assess_plan and review_requirements: risk known at start, plan and review — and only ever growing."""
 import json
+from pathlib import Path
 
 import httpx
 import pytest
 
+from avflow import risk
 from avflow.config import TicketConfig
 from avflow.tickets.adapters.redmine import RedmineAdapter
 from avflow.tickets.audit import Audit
@@ -165,7 +167,8 @@ def test_public_marker_cannot_lower_or_fake_checks(tmp_path):
 
 
 def test_submit_returns_the_required_checks(tmp_path):
-    t, _, _ = make(tmp_path, [issue(1, status="In progress")], FakeRepo(files=["source/Motion/Z.cs"]))
+    note = {"body": "### avflow — independent review\nVerdict: approve"}
+    t, _, _ = make(tmp_path, [issue(1, status="In progress")], FakeRepo(files=["source/Motion/Z.cs"], notes=[note]))
     t.review_requirements(1, MR)
     assert t.submit_for_review(1, MR)["required_checks"] == FULL
 
@@ -197,3 +200,64 @@ def test_checklist_failure_is_reported_not_fatal(tmp_path):
     repo = FakeRepo(files=["a"], post_error="glab: 403")
     t, _, _ = make(tmp_path, [issue(1, status="In progress")], repo)
     assert t.review_requirements(1, MR)["mr_checklist"].startswith("not updated")
+
+
+# ---------- submit_for_review needs the approving independent-review note when that check is required
+APPROVE = {"body": risk.REVIEW_HEAD + "\n\nVerdict: approve", "system": False, "author": {"username": "rev"}}
+
+
+def review_ready(tmp_path, notes=(), notes_error=None, files=("source/Motion/Z.cs",)):
+    repo = FakeRepo(files=list(files), notes=notes, notes_error=notes_error)
+    t, fake, _ = make(tmp_path, [issue(1, status="In progress")], repo)
+    t.review_requirements(1, MR)
+    return t, fake
+
+
+def test_submit_without_independent_review_check_needs_no_note(tmp_path):
+    t, fake = review_ready(tmp_path, files=["source/Views/OrderWindow.xaml"])
+    assert "independent-review" not in t.submit_for_review(1, MR)["required_checks"]
+
+
+def test_submit_with_an_approving_note(tmp_path):
+    t, fake = review_ready(tmp_path, notes=[APPROVE])
+    assert t.submit_for_review(1, MR)["status"] == "In review"
+
+
+@pytest.mark.parametrize("notes,words", [
+    ([], "needs an independent review"),
+    ([{"body": risk.REVIEW_HEAD + "\nVerdict: changes requested", "system": False}], "not approved"),
+    ([dict(APPROVE, system=True)], "needs an independent review"),
+    ([{"body": "Looks fine.\n" + risk.REVIEW_HEAD + "\nVerdict: approve", "system": False}], "needs an independent review"),
+    ([{"body": "Verdict: approve"}, "junk", {"body": None}], "needs an independent review"),
+])
+def test_submit_refused_without_approval(tmp_path, notes, words):
+    t, fake = review_ready(tmp_path, notes=notes)
+    with pytest.raises(ToolError) as e:
+        t.submit_for_review(1, MR)
+    assert words in str(e.value) and fake.issues[1]["status"]["name"] == "In progress"
+    assert not any(j["notes"].startswith(risk.USAGE) for j in fake.issues[1]["journals"])
+
+
+def test_submit_refused_when_the_notes_cannot_be_read(tmp_path):
+    t, fake = review_ready(tmp_path, notes=[APPROVE], notes_error="glab not signed in")
+    with pytest.raises(ToolError) as e:
+        t.submit_for_review(1, MR)
+    assert "Could not read the merge request notes" in str(e.value) and "glab not signed in" in str(e.value)
+    assert fake.issues[1]["status"]["name"] == "In progress"
+
+
+def test_a_later_approval_counts_even_after_a_rejection(tmp_path):
+    rej = {"body": risk.REVIEW_HEAD + "\nVerdict: changes requested"}
+    t, _ = review_ready(tmp_path, notes=[APPROVE, rej])
+    assert t.submit_for_review(1, MR)["status"] == "In review"
+
+
+def test_review_state():
+    assert risk.review_state(None) == "none" and risk.review_state([APPROVE]) == "approved"
+    assert risk.review_state([{"body": risk.REVIEW_HEAD}]) == "not approved"
+
+
+def test_ci_script_uses_the_same_review_test():
+    text = (Path(__file__).parents[1] / "src/avflow/templates/ci/avflow_risk_check.py").read_text(encoding="utf-8")
+    assert f'REVIEW_HEAD = "{risk.REVIEW_HEAD}"' in text
+    assert f'VERDICT = re.compile(r"{risk.VERDICT.pattern}")' in text

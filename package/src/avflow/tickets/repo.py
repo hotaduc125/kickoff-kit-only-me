@@ -122,6 +122,20 @@ class GitRepo:
         except (ValueError, AttributeError) as e:
             raise RepoError("glab returned something that is not the MR") from e
 
+    def mr_notes(self, url: str) -> list[dict]:
+        host, path, iid = self._gitlab(url)
+        code, out = self.run(["glab", "api", "--hostname", host,
+                              f"projects/{quote(path, safe='')}/merge_requests/{iid}/notes?per_page=100&sort=desc"])
+        if code != 0:
+            raise RepoError(f"glab could not read the MR notes: {out.strip()[:200]}")
+        try:
+            notes = json.loads(out)
+        except ValueError as e:
+            raise RepoError("glab returned something that is not the MR notes") from e
+        if not isinstance(notes, list):
+            raise RepoError("glab returned something that is not the MR notes")
+        return notes
+
     def set_mr_description(self, url: str, text: str) -> None:
         host, path, iid = self._gitlab(url)
         code, out = self.run(["glab", "api", "--hostname", host, "--method", "PUT",

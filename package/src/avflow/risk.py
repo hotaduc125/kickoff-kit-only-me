@@ -161,6 +161,25 @@ def usage_from_notes(private_notes: list[str]) -> dict | None:
     return out
 
 
+REVIEW_HEAD = "### avflow — independent review"     # the reviewer's merge request note starts with this …
+VERDICT = re.compile(r"(?im)^\W*verdict\W*:\W*approve\b")   # … and has a line 'Verdict: approve' (same test as the CI gate)
+
+
+def review_state(notes) -> str:
+    """'approved' | 'not approved' (a review note exists, none approves) | 'none', from merge request notes (dicts)."""
+    found = False
+    for n in notes or []:
+        if not isinstance(n, dict) or n.get("system"):
+            continue
+        body = n.get("body")
+        if not isinstance(body, str) or not body.startswith(REVIEW_HEAD):
+            continue
+        if VERDICT.search(body):
+            return "approved"
+        found = True
+    return "not approved" if found else "none"
+
+
 def required_from_notes(private_notes: list[str]) -> dict:
     """Union of the checks recorded at each stage in PRIVATE '[avflow] required {…}' notes."""
     out: dict = {"checks": [], "areas": {}, "stages": [], "gaps": []}

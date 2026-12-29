@@ -119,3 +119,22 @@ def test_mr_description_read_and_written_through_glab():
     assert r.mr_description(url) == "Refs #1"
     r.set_mr_description(url, "new")
     assert "PUT" in calls[1] and calls[1][-1] == "description=new"
+
+
+def test_mr_notes_read_through_glab():
+    calls = []
+
+    def runner(cmd, interactive=False):
+        calls.append(cmd)
+        return 0, json.dumps([{"body": "x", "system": False}])
+    r = GitRepo("/x", runner=runner)
+    assert r.mr_notes("https://gitlab.enclave.vn/shop/app/-/merge_requests/87") == [{"body": "x", "system": False}]
+    assert calls[0][-1] == "projects/shop%2Fapp/merge_requests/87/notes?per_page=100&sort=desc"
+    assert "gitlab.enclave.vn" in calls[0]
+
+
+@pytest.mark.parametrize("result", [(1, "401 Unauthorized"), (0, "not json"), (0, '{"a": 1}')])
+def test_mr_notes_failures_raise_repo_error(result):
+    r = GitRepo("/x", runner=lambda c, interactive=False: result)
+    with pytest.raises(RepoError):
+        r.mr_notes("https://gitlab.enclave.vn/shop/app/-/merge_requests/87")
