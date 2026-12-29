@@ -5,6 +5,21 @@ Newest decisions first. Add an entry whenever a session decides something (date 
 
 ---
 
+## submit_for_review refuses without an approving independent-review note (Dec 29, 2026)
+
+Until now the `independent-review` check was only verified by the CI gate, and in `report` mode nothing stopped a ticket
+from reaching In review without it. `submit_for_review` now reads the merge request's notes (`glab api`) and refuses
+when the ticket's recorded checks include `independent-review` and no note passes the CI gate's own test (not a system
+note, starts `### avflow — independent review`, has a `Verdict: approve` line; the test lives in `risk.py`, a test pins
+the CI script's copy to it). Target release 3.3.0.
+
+Decided: **any approving note counts**, as in CI ("the newest note must approve" would need a CI change, and projects
+would have to run `avflow init --update-ci`). A review posted before later commits still counts (known limit; the
+person's review covers it). **Fail closed** when the notes cannot be read; a person can still move the ticket in
+Redmine. The note still cannot prove who wrote it, so the human review stays.
+
+---
+
 ## Usage per ticket in a private note; delivery metrics in the report (Dec 23, 2026)
 
 The plan was written Dec 11; built Dec 23 on branch `usage-metrics-gate` (3.2.0). Design:

@@ -69,6 +69,8 @@ Required whenever `start_ticket`, `assess_plan` or `review_requirements` lists `
 
    Otherwise write `Verdict: changes requested`, fix, re-run the review in a **new** reviewer context and post a new
    note. Never write `Verdict: approve` for a review you did not run, or that did not pass.
+5. `submit_for_review` checks this note: when `independent-review` is required it refuses to move the ticket to In
+   review until the merge request has a note in this form with `Verdict: approve`. Post it before you submit.
 
 ## Rules
 
